@@ -60,11 +60,26 @@ var BUDGET=300,MINW=60;
 var $=function(i){return document.getElementById(i)};
 function eye(b){var e=b&&b.parentNode?b.parentNode.querySelector("input"):null;if(!e)return;var show=e.type=="password";e.type=show?"text":"password";b.textContent=show?"\ud83d\ude48":"\ud83d\udc41";b.title=show?"إخفاء":"إظهار"}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
-function u2e(u){var x=u.trim().toLowerCase().replace(/\s+/g,"");return x.indexOf("@")>0?x:x+"@bus.local"}
+function uname(x){
+  var s=String(x==null?"":x).trim().toLowerCase();
+  if(s.indexOf("@")>0)return s;
+  if(!s)return s;
+  if(!/^[\d\s+()\-]+$/.test(s))return s;      // letters mixed in: leave it exactly as typed
+  var d=s.replace(/\D/g,"");
+  if(!d)return s;
+  if(d.length==12&&d.slice(0,2)=="20")d="0"+d.slice(2);   // +20 101 468 6929 -> 01014686929
+  else if(d.length==10&&d.charAt(0)=="1")d="0"+d;         // sheet lost the leading zero
+  return d;
+}
+function altU(x){var c=uname(x);return(c.length==11&&c.slice(0,2)=="01")?c.slice(1):""}
+function sameU(a,b){return uname(a)==uname(b)}
+function u2e(u){var x=uname(u);return x.indexOf("@")>0?x:x+"@bus.local"}
 function isM(){return !!ME&&(ME.role==="mgr"||ME.role==="admin")}
 function sec(){return firebase.apps.filter(function(a){return a.name=="sec"})[0]||firebase.initializeApp(CFG,"sec")}
 function tryLogin(u,p){var b=u.trim().toLowerCase().replace(/\s+/g,"");if(b.indexOf("@")>0)return auth.signInWithEmailAndPassword(b,p);
-  var L=[b+"@bus.local"],i,k=0;for(i=2;i<=6;i++)L.push(b+".v"+i+"@bus.local");
+  var bs=[uname(b)],a2=altU(b);if(a2&&a2!=bs[0])bs.push(a2);
+  var L=[],i;bs.forEach(function(x){L.push(x+"@bus.local");for(i=2;i<=6;i++)L.push(x+".v"+i+"@bus.local")});
+  var k=0;
   function nx(){return auth.signInWithEmailAndPassword(L[k],p).catch(function(e){var c=e.code;if(k<L.length-1&&(c=="auth/wrong-password"||c=="auth/invalid-credential"||c=="auth/user-not-found")){k++;return nx()}throw e})}
   return nx()}
 function today(){return new Date().toISOString().slice(0,10)}
@@ -160,7 +175,7 @@ function doBoot(){var n=$("bn").value.trim(),u=$("bu").value,p=$("bp").value;if(
   BOOT=true;LE="";var em=u2e(u);
   auth.createUserWithEmailAndPassword(em,p).catch(function(e){if(e.code=="auth/email-already-in-use")return auth.signInWithEmailAndPassword(em,p);throw e})
   .then(function(c){var b=db.batch();
-    b.set(db.doc("users/"+c.user.uid),{name:n,role:"admin",line:"",stop:"",phone:"",active:true,ver:1,username:u.trim().toLowerCase()});
+    b.set(db.doc("users/"+c.user.uid),{name:n,role:"admin",line:"",stop:"",phone:"",active:true,ver:1,username:uname(u)});
     b.set(db.doc("config/setup"),{by:c.user.uid});return b.commit()})
   .then(function(){BOOT=false;SETUP=false;loadProfile(auth.currentUser)})
   .catch(function(e){BOOT=false;LE=why(e);auth.signOut();draw()})}
@@ -289,7 +304,7 @@ function addUser(){var n=$("un").value.trim(),u=$("uu").value,p=$("up").value,ph
   if((UF.role=="driver"||UF.role=="eng")&&!UF.line){alert("اختار الخط");return}
   if(UF.role=="eng"&&!UF.stop){alert("اختار المحطة");return}
   var a2=sec();
-  a2.auth().createUserWithEmailAndPassword(u2e(u),p).then(function(c){var id=c.user.uid;return a2.auth().signOut().then(function(){return db.doc("users/"+id).set({name:n,role:UF.role,line:UF.role=="eng"||UF.role=="driver"?UF.line:"",stop:UF.role=="eng"?UF.stop:"",phone:ph,active:true,ver:1,username:u.trim().toLowerCase()})})})
+  a2.auth().createUserWithEmailAndPassword(u2e(uname(u)),p).then(function(c){var id=c.user.uid;return a2.auth().signOut().then(function(){return db.doc("users/"+id).set({name:n,role:UF.role,line:UF.role=="eng"||UF.role=="driver"?UF.line:"",stop:UF.role=="eng"?UF.stop:"",phone:ph,active:true,ver:1,username:uname(u)})})})
   .then(function(){alert("تمت الإضافة");["un","uu","up","uph"].forEach(function(i){$(i).value=""});draw()}).catch(function(e){alert(e.code=="auth/email-already-in-use"?"اسم المستخدم ده موجود":"فشلت الإضافة: "+e.code)})}
 function delUser(id){if(confirm("حذف المستخدم ده؟ مش هيقدر يدخل تاني."))db.doc("users/"+id).delete()}
 var RN={admin:"مدير النظام",mgr:"مدير",sup:"سوبرفايزر",driver:"سائق",eng:"مهندس"};
@@ -403,7 +418,7 @@ function impDl(){var t="\ufeff"+[["الاسم","الخط","اسم المستخد
 function secOut(){var a2=sec();return a2.auth().currentUser?a2.auth().signOut():Promise.resolve()}
 function vEm(b,v){return v<=1?b+"@bus.local":b+".v"+v+"@bus.local"}
 function claim(user,pw,hint,noTry){
-  var b=String(user||"").trim().toLowerCase(),a2=sec(),h=hint?Math.max(1,Math.min(6,hint)):0;
+  var b=uname(user),a2=sec(),h=hint?Math.max(1,Math.min(6,hint)):0;
   var tries=h?[h]:[1],start=h?Math.min(6,h)+1:1;
   function tryIn(k){
     if(k>=tries.length)return Promise.resolve(null);
@@ -422,7 +437,7 @@ function claim(user,pw,hint,noTry){
 }
 function setPwFor(u,pw,force){
   return claim(u.username,pw,u.ver||1,true).then(function(r){
-    var d=Object.assign({},u);delete d.uid;d.ver=r.ver;if(force)d.mustChange=true;
+    var d=Object.assign({},u);delete d.uid;d.ver=r.ver;d.username=uname(u.username);if(force)d.mustChange=true;
     return db.doc("users/"+r.uid).set(d).then(function(){if(r.uid!=u.uid)return db.doc("users/"+u.uid).delete()}).then(function(){return r});
   });
 }
@@ -430,7 +445,7 @@ function csvDl(name,head,rows){var t="\ufeff"+[head].concat(rows).map(function(a
 var BW={run:false,stop:false,rows:[],log:[],prog:"",ok:0,skip:0,fail:0,total:0};
 function bwlog(m){BW.log.push(m);var e=$("bwlog");if(e)e.textContent=BW.log.join("\n")}
 function bwprog(m){BW.prog=m;var e=$("bwprog");if(e)e.textContent=m}
-function bwCand(){var seen={},out=[];(USERS||[]).forEach(function(u){if(!u.uid||u.uid==ME.uid)return;if(!u.username||String(u.username).indexOf("@")>=0)return;var k=String(u.username);if(seen[k])return;seen[k]=1;out.push(u)});return out}
+function bwCand(){var seen={},out=[];(USERS||[]).forEach(function(u){if(!u.uid||u.uid==ME.uid)return;if(!u.username)return;var k=uname(u.username);if(!k||k.indexOf("@")>=0)return;if(seen[k])return;seen[k]=1;out.push(Object.assign({},u,{username:k}))});return out}
 function bwV(){var n=bwCand().length;
   return'<div class="card"><b>🔐 كلمة سر للكل</b><div class="mut" style="margin:6px 0">طريقتين، اختار واحدة. الاتنين بيحطوا كلمة سر مؤقتة، وأول ما أي واحد يدخل التطبيق هيقف عنده عند شاشة تغيير كلمة السر ومش هيفتح له أي شاشة تانية لحد ما يحط كلمة بتاعته.</div>'
   +'<div class="mut" style="margin:10px 0 4px"><b>١) كلمة سر واحدة</b> تكتبها انت وكل الناس تاخدها.</div>'
@@ -468,7 +483,7 @@ function bwRun(pwFn,label){
     if(!pw||pw.length<6){BW.fail++;bwlog("✗ "+u.name+" — رقمه مفيهوش ٦ أرقام");return new Promise(function(r){setTimeout(r,60)}).then(step)}
     return setPwFor(u,pw,true).then(function(r){
       BW.ok++;BW.rows.push([u.name,(LINES[u.line]&&LINES[u.line].name)||"",u.username,pw]);bwlog("✓ "+u.name+" → "+u.username+" · "+pw);
-      var dup=(USERS||[]).filter(function(x){return String(x.username||"")==String(u.username)&&x.uid!=u.uid&&x.uid!=r.uid});
+      var dup=(USERS||[]).filter(function(x){return sameU(x.username,u.username)&&x.uid!=u.uid&&x.uid!=r.uid});
       return Promise.all(dup.map(function(x){return db.doc("users/"+x.uid).delete()}));
     }).catch(function(e){
       var c=(e&&(e.code||e.message))||"";
@@ -495,15 +510,16 @@ function impGo(){
   var i=0,seen={};
   function nx(){
     if(i>=rows.length){IMP.busy=false;ilog("خلص. اتعمل "+IMP.creds.length+" حساب");draw();if(IMP.creds.length)setTimeout(impDl,600);return}
-    var r=rows[i++],ln=LN(r[0]),role=r[4]=="driver"?"driver":"eng",ph=(r[3]||"").replace(/\D/g,"");
+    var r=rows[i++],ln=LN(r[0]),role=r[4]=="driver"?"driver":"eng",ph=uname(r[3]||"");
     if(!ph){ilog("تخطي (من غير موبايل): "+r[2]);return nx()}
     if(seen[ph]){ilog("• "+r[2]+" — الرقم "+ph+" مكرر في الجدول، اتخطى");return nx()}
     seen[ph]=1;
+    if(ph.length!=11)ilog("⚠ "+r[2]+" — الرقم "+ph+" ("+ph.length+" رقم) راجعه");
     var wa=ph.charAt(0)=="0"?"20"+ph.slice(1):ph,pw=gen();
-    var ex=(USERS||[]).filter(function(x){return String(x.username||"")==ph})[0];
+    var ex=(USERS||[]).filter(function(x){return sameU(x.username,ph)})[0];
     return claim(ph,pw,ex?(ex.ver||1):0,true).then(function(res){
       var doc={name:r[2],role:role,line:ids[ln],stop:role=="eng"?(sm[ln][r[1]]||""):"",phone:wa,active:true,ver:res.ver,username:ph,mustChange:true};
-      var dup=(USERS||[]).filter(function(x){return String(x.username||"")==ph&&x.uid!=res.uid});
+      var dup=(USERS||[]).filter(function(x){return sameU(x.username,ph)&&x.uid!=res.uid});
       return db.doc("users/"+res.uid).set(doc).then(function(){return Promise.all(dup.map(function(x){return db.doc("users/"+x.uid).delete()}))})
         .then(function(){IMP.creds.push([r[2],ln,ph,pw]);ilog("✓ "+r[2]+" → "+ph)});
     }).catch(function(e){ilog("✗ "+r[2]+" ("+(e.code||e.message)+")")}).then(nx)
