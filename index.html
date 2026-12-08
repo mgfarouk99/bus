@@ -114,6 +114,26 @@ function alerts(l){var t=T(l),a=[],u=usedNow(t);
 /* ---------- الشركة والاعتماد والاتجاه ---------- */
 function coOf(l){var L=LINES[l];return(L&&L.company&&L.company.lat!=null&&L.company.lng!=null)?L.company:null}
 function coRad(l){var c=coOf(l);return(c&&c.r)?c.r:100}
+function kmTxt(m){return(m/1000).toFixed(1)+" كم"}
+function stopKm(l,s){var co=coOf(l);if(!co||s.lat==null||s.lng==null)return null;return dist(co,s)}
+function noLocLines(){var out=[];lids().forEach(function(l){var n=stopsBase(l).filter(function(s){return s.lat==null}).length;if(n)out.push({l:l,n:n,nm:(LINES[l]||{}).name||l})});return out}
+function sortStopsByCo(l){
+  var S=stopsBase(l).slice();
+  if(!S.length){alert("الخط ده مفيهوش محطات");return}
+  var co=coOf(l);
+  if(!co){alert("موقع الشركة لسه ما اتحددش. حدده من الكارت اللي فوق الأول، وبعدين ارجع رتّب.");return}
+  var wl=S.filter(function(s){return s.lat!=null&&s.lng!=null}),nl=S.filter(function(s){return !(s.lat!=null&&s.lng!=null)});
+  if(wl.length<2){alert("محتاج محطتين على الأقل ليهم موقع عشان الترتيب يبقى مفيد. اللي ليهم موقع: "+wl.length);return}
+  wl.sort(function(a,b){return dist(co,b)-dist(co,a)});
+  var out=wl.concat(nl),first=out[0],last=out[wl.length-1],t=T(l),live=(t.day==today()&&t.phase!="idle"&&t.phase!="done");
+  var msg="ترتيب محطات «"+((LINES[l]||{}).name||"")+"»: الأبعد عن الشركة الأول والأقرب الآخر.\n\n"
+    +"هيبدأ بـ: "+first.n+" ("+kmTxt(dist(co,first))+") ويخلص بـ: "+last.n+" ("+kmTxt(dist(co,last))+")."
+    +(nl.length?"\n\n"+nl.length+" محطة من غير موقع هتتحط في الآخر.":"")
+    +(live?"\n\n⚠ الرحلة شغالة دلوقتي — الترتيب هيتغيّر تحت السواق. الأفضل تعملها قبل ما يبدأ أو بعد ما يخلص.":"")
+    +"\n\nتكمل؟";
+  if(!confirm(msg))return;
+  db.doc("lines/"+l).update({stops:out});
+}
 function retH(l){var L=LINES[l]||{},h=L.retH;if(h===null||h===undefined||h==="")return 16;h=Number(h);return(isFinite(h)&&h>=0&&h<=23)?h:16}
 function defDir(l){return(new Date().getHours()>=retH(l))?"back":"go"}
 function logCo(l,kind,manual){var t=T(l),key=kind=="in"?"coIn":"coOut";
@@ -241,7 +261,8 @@ function driverV(){
   if(t.sos)h+='<div class="alert red">بلاغ مبعوت للمدير: '+esc(t.sos.k)+'</div>';
   if(t.phase=="done")return h+'<div class="card">✅ الرحلة خلصت.</div><button class="btn g" onclick="switchDir()">🔁 ابدأ رحلة '+(t.dir=="back"?"الذهاب (بالترتيب)":"العودة (بترتيب المحطات بالعكس)")+'</button><button class="btn s" onclick="act(\'reset\',\''+(t.dir||"go")+'\')">إعادة نفس الرحلة</button>'+coCard(l,t)+gpsCard(l,null)+sosCard();
   var s=S[t.idx];
-  h+='<div class="card"><div class="mut">المحطة الجاية ('+(t.idx+1)+' من '+S.length+')</div><div style="font-size:22px;font-weight:700">'+esc(s.n)+'</div><div class="mut">الحاضرين: '+pres(s.id)+' · المسموح: '+fmt(allowFor(l,t))+' · الرصيد: '+fmt(rem(t))+'</div><div class="bar"><i style="width:'+(t.idx/S.length*100)+'%"></i></div>'+
+  h+='<div class="card"><div class="mut">المحطة الجاية ('+(t.idx+1)+' من '+S.length+')</div><div style="font-size:22px;font-weight:700">'+esc(s.n)+'</div><div class="mut">الحاضرين: '+pres(s.id)+' · المسموح: '+fmt(allowFor(l,t))+' · الرصيد: '+fmt(rem(t))+'</div>'+
+    '<div class="mut">'+(s.lat==null?'المحطة دي من غير موقع، فالمسافة مش معروفة':(stopKm(l,s)==null?'موقع الشركة لسه ما اتحددش':'المسافة للشركة: '+kmTxt(stopKm(l,s))))+' · '+(S.length-t.idx-1>0?'فاضل '+(S.length-t.idx-1)+' محطة بعد دي':'دي آخر محطة')+'</div><div class="bar"><i style="width:'+(t.idx/S.length*100)+'%"></i></div>'+
     engAt(s.id).map(function(u){return'<div class="row"><span>'+esc(u.name)+'</span><span>'+(absent(u)?"🚫 مش جاي":boardd(u)?"🚌 ركب":confd(u)?"✅ واقف":"⏳")+'</span></div>'}).join("")+'</div>';
   if(s.lat==null)h+='<div class="card"><div class="mut">📍 موقع المحطة دي لسه ما اتحفظش. وقف عندها واضغط «احفظ موقعي كمحطة» — الموقع بيتحفظ ويتعمد أوتوماتيك، والتنبيه التلقائي يشتغل عليه على طول.</div></div>';
   else if(!s.ap)h+='<div class="card"><div class="mut">⏳ موقع المحطة محفوظ من قبل بس مش معتمد، فالتنبيه التلقائي مش هيشتغل عليها. كلّم المدير يعتمدها من تاب الخطوط، أو كمّل بالزرار العادي.</div></div>';
@@ -360,9 +381,12 @@ function linesV(){
     (G.on?'<button class="btn s" onclick="gpsOff()">إيقاف GPS</button>':'<button class="btn" onclick="gpsOn()">📡 شغّل GPS عشان تاخد موقعك</button>')+
     '<button class="btn o" onclick="useMyLoc()">📍 استخدم موقعي الحالي</button>'+
     '<button class="btn g" onclick="setCo()">💾 حفظ موقع الشركة لكل الخطوط</button></div>';
-  h+='<div class="card"><b>محطات الخط بالترتيب</b><div class="mut">✅ معتمد · ⏳ بانتظار اعتمادك · بدون موقع. التنبيه التلقائي (قرب / وصل) بيشتغل على المحطات اللي ليها موقع معتمد. أي موقع السواق بيحفظه بيتعمد أوتوماتيك (مش لازم تعتمده بإيدك) — الاعتماد اليدوي لسه موجود لو حبيت تلغي أو ترجّع.</div>'+
+  var miss=noLocLines();
+  if(miss.length)h+='<div class="card"><b>محطات من غير موقع ('+miss.length+' خط)</b><div class="mut">'+miss.map(function(x){return esc(x.nm)+': '+x.n+' محطة'}).join("<br>")+'</div><div class="mut" style="margin-top:6px">دي مش بتتحسب في الترتيب بالأقرب، وبتتحط في الآخر. أول ما السواق يحفظ موقعها من شاشته، بقت ليها إحداثيات.</div></div>';
+  h+='<div class="card"><b>محطات الخط بالترتيب</b>'+((co&&S.length>1)?'<button class="btn o" onclick="sortStopsByCo(\''+SEL+'\')">🎯 رتّب المحطات بالأقرب (الأبعد الأول)</button>':'')+'<div class="mut">✅ معتمد · ⏳ بانتظار اعتمادك · بدون موقع. التنبيه التلقائي (قرب / وصل) بيشتغل على المحطات اللي ليها موقع معتمد. أي موقع السواق بيحفظه بيتعمد أوتوماتيك (مش لازم تعتمده بإيدك) — الاعتماد اليدوي لسه موجود لو حبيت تلغي أو ترجّع.</div>'+
     S.map(function(s,i){var st=s.lat==null?'<span class="mut">بدون موقع — السواق يحفظه أول ما يقف عندها</span>':s.ap?(s.apBy=="driver"?'<span style="color:var(--ok)">✅ معتمد (موقع السواق)</span>':'<span style="color:var(--ok)">✅ معتمد</span>'):'<span style="color:var(--warn)">⏳ بانتظار الاعتماد</span>';
-      return'<div class="row" style="margin-top:10px"><span>'+(i+1)+'. '+esc(s.n)+' '+(s.lat!=null?"📍":"")+'<br>'+st+'</span><span style="white-space:nowrap">'+(s.lat!=null?'<button class="btn '+(s.ap?"s":"g")+' sm" onclick="apStop('+i+','+(s.ap?0:1)+')">'+(s.ap?"إلغاء":"اعتماد")+'</button> ':"")+'<button class="btn s sm" onclick="mvStop('+i+',-1)">↑</button> <button class="btn s sm" onclick="mvStop('+i+',1)">↓</button> <button class="btn r sm" onclick="delStop('+i+')">حذف</button></span></div>'}).join("")+
+      var kk=stopKm(SEL,s);
+      return'<div class="row" style="margin-top:10px"><span>'+(i+1)+'. '+esc(s.n)+' '+(s.lat!=null?"📍":"")+(kk!=null?' <span class="mut">· '+kmTxt(kk)+'</span>':'')+'<br>'+st+'</span><span style="white-space:nowrap">'+(s.lat!=null?'<button class="btn '+(s.ap?"s":"g")+' sm" onclick="apStop('+i+','+(s.ap?0:1)+')">'+(s.ap?"إلغاء":"اعتماد")+'</button> ':"")+'<button class="btn s sm" onclick="mvStop('+i+',-1)">↑</button> <button class="btn s sm" onclick="mvStop('+i+',1)">↓</button> <button class="btn r sm" onclick="delStop('+i+')">حذف</button></span></div>'}).join("")+
     (wt?'<button class="btn g" onclick="apAll()">✅ اعتماد كل المحطات اللي ليها موقع ('+wt+')</button>':"")+
     '<div style="height:10px"></div><input id="sn" placeholder="اسم محطة جديدة (بتتضاف في الآخر)"><button class="btn g" onclick="addStop()">➕ إضافة محطة</button></div>';
   h+='<div class="card"><b>⏰ ساعة بداية رحلة العودة</b><div class="mut">أول ما السواق يفتح التطبيق بعد الساعة دي، الرحلة بتبدأ بالعكس (عودة) تلقائي. الحالي للخط ده: '+retH(SEL)+':00 · الافتراضي 16:00</div><input id="rh" type="number" min="0" max="23" value="'+retH(SEL)+'"><button class="btn" onclick="setRet()">💾 حفظ للخط ده بس</button><button class="btn o" onclick="setRetAll()">💾 حفظ الساعة لكل الخطوط</button></div>';
