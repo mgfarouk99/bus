@@ -29,6 +29,9 @@ select,input,textarea{width:100%;padding:10px;border-radius:10px;border:1px soli
 table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:4px;border-bottom:1px solid var(--bd);text-align:start}
 .sc{overflow-x:auto}
 a.btn{display:block;text-align:center;text-decoration:none}
+.pw{position:relative}
+.pw input{padding-left:44px}
+.pw .eye{position:absolute;left:2px;top:50%;transform:translateY(-50%);flex:none;width:auto;margin:0;padding:6px 9px;border:0;background:transparent;font-size:17px;line-height:1;border-radius:8px;cursor:pointer;color:var(--mut)}
 </style>
 </head>
 <body>
@@ -55,6 +58,7 @@ firebase.initializeApp(CFG);
 var auth=firebase.auth(),db=firebase.firestore();
 var BUDGET=300,MINW=60;
 var $=function(i){return document.getElementById(i)};
+function eye(b){var e=b&&b.parentNode?b.parentNode.querySelector("input"):null;if(!e)return;var show=e.type=="password";e.type=show?"text":"password";b.textContent=show?"\ud83d\ude48":"\ud83d\udc41";b.title=show?"إخفاء":"إظهار"}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function u2e(u){var x=u.trim().toLowerCase().replace(/\s+/g,"");return x.indexOf("@")>0?x:x+"@bus.local"}
 function isM(){return !!ME&&(ME.role==="mgr"||ME.role==="admin")}
@@ -290,7 +294,7 @@ function addUser(){var n=$("un").value.trim(),u=$("uu").value,p=$("up").value,ph
 function delUser(id){if(confirm("حذف المستخدم ده؟ مش هيقدر يدخل تاني."))db.doc("users/"+id).delete()}
 var RN={admin:"مدير النظام",mgr:"مدير",sup:"سوبرفايزر",driver:"سائق",eng:"مهندس"};
 function usersV(){
-  var ids=lids(),h='<div class="card"><b>إضافة مستخدم</b><div style="height:8px"></div><input id="un" placeholder="الاسم"><input id="uu" placeholder="اسم المستخدم (مثلاً رقم الموبايل)"><input id="up" type="password" placeholder="كلمة السر (8 حروف على الأقل)"><input id="uph" type="tel" placeholder="رقم الموبايل بالكود 2010... (للواتساب)">'+
+  var ids=lids(),h='<div class="card"><b>إضافة مستخدم</b><div style="height:8px"></div><input id="un" placeholder="الاسم"><input id="uu" placeholder="اسم المستخدم (مثلاً رقم الموبايل)"><div class="pw"><input id="up" type="password" placeholder="كلمة السر (8 حروف على الأقل)"><button type="button" class="eye" onclick="eye(this)">👁</button></div><input id="uph" type="tel" placeholder="رقم الموبايل بالكود 2010... (للواتساب)">'+
     '<select onchange="ufSet(\'role\',this.value)">'+(ME.role=="admin"?["eng","driver","sup","mgr","admin"]:["eng","driver","sup"]).map(function(r){return'<option value="'+r+'"'+(UF.role==r?" selected":"")+'>'+RN[r]+'</option>'}).join("")+'</select>';
   if(UF.role=="eng"||UF.role=="driver")h+='<select onchange="ufSet(\'line\',this.value)"><option value="">اختار الخط</option>'+ids.map(function(i){return'<option value="'+i+'"'+(UF.line==i?" selected":"")+'>'+esc(LINES[i].name)+'</option>'}).join("")+'</select>';
   if(UF.role=="eng"&&UF.line)h+='<select onchange="ufSet(\'stop\',this.value)"><option value="">اختار المحطة</option>'+stopsBase(UF.line).map(function(s){return'<option value="'+s.id+'"'+(UF.stop==s.id?" selected":"")+'>'+esc(s.n)+'</option>'}).join("")+'</select>';
@@ -353,7 +357,7 @@ function repV(){rfDef();
 function canMng(u){return u.uid!=ME.uid&&(ME.role=="admin"||(ME.role=="mgr"&&["eng","driver","sup"].indexOf(u.role)>=0))}
 function changePw(){R="pw";draw()}
 function pwV(forced){var cu=auth.currentUser;
-  if(forced)return'<div class="card"><b>🔑 لازم تغيّر كلمة السر الأول</b><div class="mut" style="margin:6px 0">كلمة السر اللي معاك مؤقتة ومعروفة للمدير، فلازم تحط كلمة سر بتاعتك إنت قبل ما تستخدم التطبيق. مفيش أي شاشة تانية هتفتح قبل كده.</div><div class="mut">اسم المستخدم بتاعك: <b dir="ltr">'+esc(ME.username||"—")+'</b></div><div style="height:8px"></div><input id="pw1" type="password" placeholder="كلمة السر الجديدة (8 حروف على الأقل)" autocomplete="new-password"><input id="pw2" type="password" placeholder="اكتبها تاني" autocomplete="new-password">'+(PWMSG?'<div class="al">'+esc(PWMSG)+'</div>':"")+'<button class="btn g" onclick="doPw1()">حفظ كلمة السر الجديدة</button><div class="mut" style="margin-top:8px">'+(cu?'الحساب المفتوح: <span dir="ltr">'+esc(cu.email||"")+'</span>':"")+'</div></div>';return'<div class="card"><b>🔑 تغيير كلمة السر</b><div class="mut" style="margin:6px 0">ده بيغيّر كلمة سرك إنت بس، ومحدش تاني بيتأثر.</div><div class="mut">اسم المستخدم بتاعك: <b dir="ltr">'+esc(ME.username||"—")+'</b></div><div style="height:8px"></div><input id="pw0" type="password" placeholder="كلمة السر الحالية" autocomplete="current-password"><input id="pw1" type="password" placeholder="كلمة السر الجديدة (8 حروف على الأقل)" autocomplete="new-password"><input id="pw2" type="password" placeholder="اكتب الجديدة تاني">'+(PWMSG?'<div class="al">'+esc(PWMSG)+'</div>':"")+'<button class="btn g" onclick="doPw()">حفظ كلمة السر الجديدة</button><div class="mut" style="margin-top:8px">'+(cu?'الحساب المفتوح: <span dir="ltr">'+esc(cu.email||"")+'</span>':"")+'</div></div>'}
+  if(forced)return'<div class="card"><b>🔑 لازم تغيّر كلمة السر الأول</b><div class="mut" style="margin:6px 0">كلمة السر اللي معاك مؤقتة ومعروفة للمدير، فلازم تحط كلمة سر بتاعتك إنت قبل ما تستخدم التطبيق. مفيش أي شاشة تانية هتفتح قبل كده.</div><div class="mut">اسم المستخدم بتاعك: <b dir="ltr">'+esc(ME.username||"—")+'</b></div><div style="height:8px"></div><div class="pw"><input id="pw1" type="password" placeholder="كلمة السر الجديدة (8 حروف على الأقل)" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div><div class="pw"><input id="pw2" type="password" placeholder="اكتبها تاني" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'+(PWMSG?'<div class="al">'+esc(PWMSG)+'</div>':"")+'<button class="btn g" onclick="doPw1()">حفظ كلمة السر الجديدة</button><div class="mut" style="margin-top:8px">'+(cu?'الحساب المفتوح: <span dir="ltr">'+esc(cu.email||"")+'</span>':"")+'</div></div>';return'<div class="card"><b>🔑 تغيير كلمة السر</b><div class="mut" style="margin:6px 0">ده بيغيّر كلمة سرك إنت بس، ومحدش تاني بيتأثر.</div><div class="mut">اسم المستخدم بتاعك: <b dir="ltr">'+esc(ME.username||"—")+'</b></div><div style="height:8px"></div><div class="pw"><input id="pw0" type="password" placeholder="كلمة السر الحالية" autocomplete="current-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div><div class="pw"><input id="pw1" type="password" placeholder="كلمة السر الجديدة (8 حروف على الأقل)" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div><div class="pw"><input id="pw2" type="password" placeholder="اكتب الجديدة تاني"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'+(PWMSG?'<div class="al">'+esc(PWMSG)+'</div>':"")+'<button class="btn g" onclick="doPw()">حفظ كلمة السر الجديدة</button><div class="mut" style="margin-top:8px">'+(cu?'الحساب المفتوح: <span dir="ltr">'+esc(cu.email||"")+'</span>':"")+'</div></div>'}
 function doPw1(){var n=$("pw1").value,c=$("pw2").value,cu=auth.currentUser;PWMSG="";
   if(!cu){PWMSG="مفيش حساب مفتوح";draw();return}
   if(!n||n.length<8){PWMSG="كلمة السر الجديدة لازم 8 حروف على الأقل";draw();return}
@@ -374,8 +378,18 @@ function doPw(){var o=$("pw0").value,n=$("pw1").value,c=$("pw2").value,cu=auth.c
 function resetPw(id){var u=USERS.filter(function(x){return x.uid==id})[0];if(!u)return;
   if(!u.username){alert("الحساب ده ملوش اسم مستخدم محفوظ. احذفه واعمله من جديد");return}
   if(String(u.username).indexOf("@")>0){alert("الحساب ده بإيميل حقيقي. خليه يضغط نسيت كلمة السر");return}
-  var pw=prompt("كلمة السر الجديدة لـ "+u.name+" (8 حروف على الأقل)");if(!pw)return;if(pw.length<8){alert("كلمة السر قصيرة");return}
-  setPwFor(u,pw,true).then(function(){alert("تم. كلمة السر الجديدة شغالة، وأول ما يدخل هيتطلب منه يغيّرها لكلمة بتاعته.")}).catch(function(e){var c=(e&&(e.code||e.message))||"";alert(c=="auth/max-versions"?"وصل لآخر نسخة. احذفه وأضفه من جديد":"فشل: "+c)})}
+  pwrAsk(u)}
+var PWRU=null;
+function pwrAsk(u){pwrClose();PWRU=u;
+  var d=document.createElement("div");d.id="pwrBox";
+  d.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px";
+  d.innerHTML='<div class="card" style="max-width:380px;width:100%;margin:0"><b>كلمة سر جديدة لـ '+esc(u.name)+'</b><div class="mut" style="margin:6px 0">أول ما يدخل هيتطلب منه يغيّرها لكلمة بتاعته.</div><div class="pw"><input id="rpw" type="password" placeholder="كلمة السر (8 حروف على الأقل)" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">\ud83d\udc41</button></div><button class="btn g" onclick="pwrGo()">حفظ</button> <button class="btn s" onclick="pwrClose()">إلغاء</button></div>';
+  document.body.appendChild(d);setTimeout(function(){var e=$("rpw");if(e)e.focus()},60)}
+function pwrClose(){var d=$("pwrBox");if(d)d.parentNode.removeChild(d)}
+function pwrGo(){var e=$("rpw"),pw=e?e.value:"",u=PWRU;if(!u){pwrClose();return}
+  if(!pw||pw.length<8){alert("كلمة السر قصيرة");return}
+  pwrClose();
+  setPwFor(u,pw,true).then(function(){alert("تم. كلمة السر الجديدة شغالة، وأول ما يدخل هيتطلب منه يغيّرها لكلمة بتاعته.")}).catch(function(e2){var c=(e2&&(e2.code||e2.message))||"";alert(c=="auth/max-versions"?"وصل لآخر نسخة. احذفه وأضفه من جديد":"فشل: "+c)})}
 function addLine(){var n=$("nl").value.trim();if(!n)return;var id=sid();db.doc("lines/"+id).set({name:/^خط/.test(n)?n:"خط "+n,stops:[]}).then(function(){SEL=id;draw()})}
 /* ---------- استيراد ---------- */
 var IMP={busy:false,creds:[],log:[]};
@@ -418,25 +432,42 @@ function bwlog(m){BW.log.push(m);var e=$("bwlog");if(e)e.textContent=BW.log.join
 function bwprog(m){BW.prog=m;var e=$("bwprog");if(e)e.textContent=m}
 function bwCand(){var seen={},out=[];(USERS||[]).forEach(function(u){if(!u.uid||u.uid==ME.uid)return;if(!u.username||String(u.username).indexOf("@")>=0)return;var k=String(u.username);if(seen[k])return;seen[k]=1;out.push(u)});return out}
 function bwV(){var n=bwCand().length;
-  return'<div class="card"><b>🔐 كلمة سر واحدة للكل</b><div class="mut" style="margin:6px 0">اكتب كلمة سر واحدة (زي 123456789) وكل المستخدمين هياخدوها. وأول ما أي واحد يدخل، التطبيق هيقف عنده عند شاشة تغيير كلمة السر ومش هيفتح له أي شاشة تانية غير لما يحط كلمة سر بتاعته — فالكلمة الموحدة دي مش هتفضل شغالة مع حد.</div><div class="mut">هيتغير '+n+' حساب. الحساب اللي إنت فاتح بيه مش هيتغير — غيّر كلمتك من «تغيير كلمة السر».</div><input id="bwp1" type="password" placeholder="كلمة السر الموحدة (8 حروف على الأقل)" autocomplete="new-password"><input id="bwp2" type="password" placeholder="اكتبها تاني" autocomplete="new-password"><button class="btn g" onclick="bwGo()">🔐 كلمة سر واحدة للكل ('+n+')</button> <button class="btn s" onclick="bwStop()">وقف</button><div id="bwprog" class="mut" style="margin-top:8px;font-weight:700">'+esc(BW.prog)+'</div><div id="bwlog" class="mut" style="margin-top:4px;white-space:pre-wrap;max-height:220px;overflow:auto">'+esc(BW.log.join("\n"))+'</div>'+(BW.rows.length?'<button class="btn" onclick="bwDl()">⬇️ تنزيل ملف كلمات السر</button>':"")+'</div>'}
+  return'<div class="card"><b>🔐 كلمة سر للكل</b><div class="mut" style="margin:6px 0">طريقتين، اختار واحدة. الاتنين بيحطوا كلمة سر مؤقتة، وأول ما أي واحد يدخل التطبيق هيقف عنده عند شاشة تغيير كلمة السر ومش هيفتح له أي شاشة تانية لحد ما يحط كلمة بتاعته.</div>'
+  +'<div class="mut" style="margin:10px 0 4px"><b>١) كلمة سر واحدة</b> تكتبها انت وكل الناس تاخدها.</div>'
+  +'<div class="pw"><input id="bwp1" type="password" placeholder="كلمة السر الموحدة (8 حروف على الأقل)" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'
+  +'<div class="pw"><input id="bwp2" type="password" placeholder="اكتبها تاني" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'
+  +'<button class="btn g" onclick="bwGo()">🔐 كلمة سر واحدة للكل ('+n+')</button>'
+  +'<div class="mut" style="margin:12px 0 4px"><b>٢) آخر ٦ أرقام من رقم كل واحد</b> — كل واحد كلمة سره من موبايله، وأسهل في التوزيع. (Firebase بيرفض كلمة سر أقل من ٦ حروف، فـ٤ أرقام لوحدها مش بتنفع.)</div>'
+  +'<button class="btn o" onclick="bwGo4()">🔢 آخر ٦ أرقام من رقم كل واحد ('+n+')</button>'
+  +'<button class="btn s" onclick="bwStop()">وقف</button>'
+  +'<div class="mut" style="margin-top:8px">هيتغير '+n+' حساب. الحساب اللي إنت فاتح بيه مش هيتغير — غيّر كلمتك من «تغيير كلمة السر».</div>'
+  +'<div id="bwprog" class="mut" style="margin-top:8px;font-weight:700">'+esc(BW.prog)+'</div><div id="bwlog" class="mut" style="margin-top:4px;white-space:pre-wrap;max-height:220px;overflow:auto">'+esc(BW.log.join("\n"))+'</div>'+(BW.rows.length?'<button class="btn" onclick="bwDl()">⬇️ تنزيل ملف كلمات السر</button>':"")+'</div>'}
 function bwGo(){
   if(BW.run)return;
-  var L=bwCand();
-  if(!L.length){alert("مفيش مستخدمين تغيّرلهم");return}
   var p1=$("bwp1").value,p2=$("bwp2").value;
   if(!p1||p1.length<8){alert("كلمة السر لازم 8 حروف على الأقل");return}
   if(p1!==p2){alert("الكلمتين مش زي بعض");return}
+  var L=bwCand();if(!L.length){alert("مفيش مستخدمين تغيّرلهم");return}
   if(!confirm("هتتحط نفس كلمة السر ("+p1+") لـ "+L.length+" مستخدم.\n\nأي حد فاتح التطبيق دلوقتي هيتقفل ويدخل بالكلمة دي، وأول ما يدخل هيتطلب منه يغيّرها لكلمة بتاعته.\n\nتكمل؟"))return;
+  bwRun(function(){return p1},"كلمة سر واحدة");}
+function bwGo4(){
+  if(BW.run)return;
+  var L=bwCand();if(!L.length){alert("مفيش مستخدمين تغيّرلهم");return}
+  if(!confirm("هتتحط لكل واحد كلمة سر = آخر ٦ أرقام من رقم موبايله.\n\nمثال: 01000000001 ← 000001\n\nأي حد فاتح التطبيق دلوقتي هيتقفل، وأول ما يدخل هيتطلب منه يغيّرها لكلمة بتاعته.\n\nتكمل؟"))return;
+  bwRun(function(u){return String(u.username||"").replace(/\D/g,"").slice(-6)},"آخر ٦ أرقام من رقم كل واحد");}
+function bwRun(pwFn,label){
+  var L=bwCand();
   BW.run=true;BW.stop=false;BW.rows=[];BW.log=[];BW.prog="";BW.ok=0;BW.skip=0;BW.fail=0;BW.total=L.length;
-  bwlog("بدأنا: "+L.length+" حساب بكلمة سر واحدة");
+  bwlog("بدأنا: "+L.length+" حساب — "+label);
   var i=0;
   function step(){
     if(BW.stop){BW.run=false;bwprog("");bwlog("اتوقف عند "+i+" من "+L.length);draw();return}
-    if(i>=L.length){BW.run=false;bwprog("خلص "+L.length+" من "+L.length);bwlog("خلص: "+BW.ok+" اتغيرت، "+BW.skip+" كان عنده نفس الكلمة، "+BW.fail+" فشل");draw();if(BW.rows.length)setTimeout(bwDl,600);return}
+    if(i>=L.length){BW.run=false;bwprog("خلص "+L.length+" من "+L.length);bwlog("خلص: "+BW.ok+" اتغيرت، "+BW.fail+" فشل");draw();if(BW.rows.length)setTimeout(bwDl,600);return}
     var u=L[i++];bwprog(i+" من "+L.length+" — "+u.name);
-    var pw=p1;
+    var pw=pwFn(u);
+    if(!pw||pw.length<6){BW.fail++;bwlog("✗ "+u.name+" — رقمه مفيهوش ٦ أرقام");return new Promise(function(r){setTimeout(r,60)}).then(step)}
     return setPwFor(u,pw,true).then(function(r){
-      BW.ok++;BW.rows.push([u.name,(LINES[u.line]&&LINES[u.line].name)||"",u.username,pw]);bwlog("✓ "+u.name+" → "+u.username);
+      BW.ok++;BW.rows.push([u.name,(LINES[u.line]&&LINES[u.line].name)||"",u.username,pw]);bwlog("✓ "+u.name+" → "+u.username+" · "+pw);
       var dup=(USERS||[]).filter(function(x){return String(x.username||"")==String(u.username)&&x.uid!=u.uid&&x.uid!=r.uid});
       return Promise.all(dup.map(function(x){return db.doc("users/"+x.uid).delete()}));
     }).catch(function(e){
@@ -489,8 +520,8 @@ function tabs(){var n=Object.keys(LINES).filter(function(i){return alerts(i).len
 function draw(){
   if(AS=="load"){$("tabs").innerHTML="";$("v").innerHTML='<div class="card mut">جاري التحميل...</div>';showMap(false);return}
   if(AS=="out"){$("tabs").innerHTML="";showMap(false);$("who").textContent="";
-    if(SETUP)$("v").innerHTML='<div class="card"><b>إنشاء حساب System Admin</b><div class="mut">ده بيتعمل مرة واحدة بس. اعمله فوراً بنفسك.</div><div style="height:8px"></div><input id="bn" value="System Admin" placeholder="الاسم"><input id="bu" value="sysadmin" placeholder="اسم المستخدم"><input id="bp" type="password" placeholder="كلمة السر (8 حروف على الأقل)">'+(LE?'<div class="al">'+LE+'</div>':"")+'<button class="btn g" onclick="doBoot()">إنشاء</button><button class="btn s" onclick="SETUP=false;LE=\'\';draw()">رجوع</button></div>';
-    else $("v").innerHTML='<div class="card"><b>تسجيل الدخول</b><div style="height:8px"></div><input id="lu" placeholder="اسم المستخدم" autocomplete="username"><input id="lp" type="password" placeholder="كلمة السر" autocomplete="current-password">'+(LE?'<div class="al">'+LE+'</div>':"")+'<button class="btn" onclick="doLogin()">دخول</button><div class="mut" style="margin-top:12px"><a href="#" onclick="forgot();return false">نسيت كلمة السر؟</a> · <a href="#" onclick="SETUP=true;LE=\'\';draw();return false">أول مرة؟ إنشاء حساب System Admin</a></div></div>';return}
+    if(SETUP)$("v").innerHTML='<div class="card"><b>إنشاء حساب System Admin</b><div class="mut">ده بيتعمل مرة واحدة بس. اعمله فوراً بنفسك.</div><div style="height:8px"></div><input id="bn" value="System Admin" placeholder="الاسم"><input id="bu" value="sysadmin" placeholder="اسم المستخدم"><div class="pw"><input id="bp" type="password" placeholder="كلمة السر (8 حروف على الأقل)"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'+(LE?'<div class="al">'+LE+'</div>':"")+'<button class="btn g" onclick="doBoot()">إنشاء</button><button class="btn s" onclick="SETUP=false;LE=\'\';draw()">رجوع</button></div>';
+    else $("v").innerHTML='<div class="card"><b>تسجيل الدخول</b><div style="height:8px"></div><input id="lu" placeholder="اسم المستخدم" autocomplete="username"><div class="pw"><input id="lp" type="password" placeholder="كلمة السر" autocomplete="current-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'+(LE?'<div class="al">'+LE+'</div>':"")+'<button class="btn" onclick="doLogin()">دخول</button><div class="mut" style="margin-top:12px"><a href="#" onclick="forgot();return false">نسيت كلمة السر؟</a> · <a href="#" onclick="SETUP=true;LE=\'\';draw();return false">أول مرة؟ إنشاء حساب System Admin</a></div></div>';return}
   if(AS=="noprof"){$("tabs").innerHTML="";showMap(false);$("v").innerHTML='<div class="card"><b>حسابك مش متفعّل</b><div class="mut" style="margin:8px 0">السبب: '+esc(DBG.w||"")+'</div><div class="mut">الإيميل: <span dir="ltr">'+esc(DBG.e||"")+'</span></div><div class="mut">الـUID بتاع الحساب ده (لازم يبقى هو نفس اسم المستند في users):</div><div dir="ltr" style="word-break:break-all;font-weight:700;margin:6px 0">'+esc(DBG.u||"")+'</div><button class="btn" onclick="cpUid()">نسخ الـUID</button><button class="btn s" onclick="logout()">خروج</button></div>';return}
   var a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&$("v").contains(a))return;
   $("who").textContent="· "+ME.name;tabs();
