@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>خطوط الباصات</title>
+<title>ERC Transportation</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{--bg:#f5f6f8;--card:#fff;--tx:#1a1d21;--mut:#6b7280;--bd:#e2e5ea;--ok:#16a34a;--warn:#d97706;--bad:#dc2626;--pri:#2563eb}
@@ -35,7 +35,7 @@ a.btn{display:block;text-align:center;text-decoration:none}
 </style>
 </head>
 <body>
-<h1>🚌 خطوط الباصات <span class="mut" id="who"></span></h1>
+<h1>🚌 ERC Transportation <span class="mut" id="who"></span></h1>
 <div class="tabs" id="tabs"></div>
 <div id="v"></div>
 <div id="mapbox" style="display:none"><div id="map" style="height:340px;border-radius:14px;border:1px solid var(--bd)"></div></div>
@@ -75,6 +75,7 @@ function altU(x){var c=uname(x);return(c.length==11&&c.slice(0,2)=="01")?c.slice
 function sameU(a,b){return uname(a)==uname(b)}
 function u2e(u){var x=uname(u);return x.indexOf("@")>0?x:x+"@bus.local"}
 function isM(){return !!ME&&(ME.role==="mgr"||ME.role==="admin")}
+function canRep(){return isM()||!!(ME&&ME.role==="sup")}   /* التقرير: المدير والسوبرفايزر */
 function sec(){return firebase.apps.filter(function(a){return a.name=="sec"})[0]||firebase.initializeApp(CFG,"sec")}
 function tryLogin(u,p){var b=u.trim().toLowerCase().replace(/\s+/g,"");if(b.indexOf("@")>0)return auth.signInWithEmailAndPassword(b,p);
   var bs=[uname(b)],a2=altU(b);if(a2&&a2!=bs[0])bs.push(a2);
@@ -86,7 +87,7 @@ function today(){return new Date().toISOString().slice(0,10)}
 function hm(){return new Date().toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"})}
 function fmt(s){var n=Math.abs(s);return(s<0?"-":"")+Math.floor(n/60)+":"+("0"+(n%60)).slice(-2)}
 function sid(){return"s"+Math.random().toString(36).slice(2,8)}
-var DBG={},ME=null,AS="load",LE="",SETUP=false,BOOT=false,LINES={},TRIPS={},ENGU=[],ENGST={},USERS=[],R="",SEL="",UF={role:"eng",line:"",stop:""},LOGS=null,UN=[],PWMSG="",MAP=null,NOTI="",RST="",TRD=false,END=false,EC=0,G={on:false,lat:null,lng:null,acc:0,spd:0,err:"",wid:null,last:0,lock:0,inCo:false};
+var DBG={},ME=null,AS="load",LE="",SETUP=false,BOOT=false,LINES={},TRIPS={},ENGU=[],ENGST={},USERS=[],R="",SEL="",UF={role:"eng",line:"",stop:""},LOGS=null,LOGR="",UN=[],PWMSG="",MAP=null,NOTI="",RST="",TRD=false,END=false,EC=0,G={on:false,lat:null,lng:null,acc:0,spd:0,err:"",wid:null,last:0,lock:0,inCo:false};
 var SEED={faisal:["فيصل",["أول الطالبية","العشرين","أول فيصل","الدقي","شارع المساحة"]],maadi:["المعادي",[]],tagamoa:["التجمع",[]],shorouk1:["الشروق 1",[]],shorouk2:["الشروق 2",[]],madinaty:["مدينتي",[]],capital:["العاصمة",[]],oct:["حدائق أكتوبر",[]],ahram:["حدائق الأهرام",[]],haram:["الهرم",[]]};
 /* ---------- بيانات مساعدة ---------- */
 function T(l){return TRIPS[l]||{idx:0,phase:"idle",used:0,t0:0,allow:0,sos:null,day:"",lateNow:[],dir:"go",coIn:"",coOut:""}}
@@ -357,7 +358,6 @@ function usersV(){
   if(UF.role=="eng"||UF.role=="driver")h+='<select onchange="ufSet(\'line\',this.value)"><option value="">اختار الخط</option>'+ids.map(function(i){return'<option value="'+i+'"'+(UF.line==i?" selected":"")+'>'+esc(LINES[i].name)+'</option>'}).join("")+'</select>';
   if(UF.role=="eng"&&UF.line)h+='<select onchange="ufSet(\'stop\',this.value)"><option value="">اختار المحطة</option>'+stopsBase(UF.line).map(function(s){return'<option value="'+s.id+'"'+(UF.stop==s.id?" selected":"")+'>'+esc(s.n)+'</option>'}).join("")+'</select>';
   h+='<button class="btn g" onclick="addUser()">➕ إضافة</button></div>';
-  h+=bwV();
   h+='<div class="card"><b>🔎 المستخدمين</b><div style="height:8px"></div>'
     +'<input id="usq" placeholder="دوّر بالاسم أو رقم الموبايل" value="'+esc(USF.q)+'" oninput="usQ(this.value)">'
     +'<select id="usl" onchange="usSet(\'line\',this.value)"><option value="">كل الخطوط</option>'+ids.map(function(i){return'<option value="'+i+'"'+(USF.line==i?" selected":"")+'>'+esc(LINES[i].name)+'</option>'}).join("")+'</select>'
@@ -395,10 +395,10 @@ function linesV(){
 /* ---------- التقرير ---------- */
 var RF={from:"",to:"",line:""};
 function rfDef(){if(!RF.from){RF.from=RF.to=today()}}
-function rfSet(){if(document.activeElement)document.activeElement.blur();RF.from=$("rf1").value||today();RF.to=$("rf2").value||RF.from;if(RF.to<RF.from)RF.to=RF.from;RF.line=$("rfl").value;window._ll=0;LOGS=null;draw()}
-function showArr(l){RF.line=l;RF.from=RF.to=today();window._ll=0;LOGS=null;R="rep";draw()}
+function rfSet(){if(document.activeElement)document.activeElement.blur();RF.from=$("rf1").value||today();RF.to=$("rf2").value||RF.from;if(RF.to<RF.from)RF.to=RF.from;RF.line=$("rfl").value;window._ll=0;LOGS=null;LOGR="";draw()}
+function showArr(l){RF.line=l;RF.from=RF.to=today();window._ll=0;LOGS=null;LOGR="";R="rep";draw()}
 function loadLogs(){rfDef();var ids=RF.line?[RF.line]:lids();
-  Promise.all(ids.map(function(id){return db.collection("lines/"+id+"/log").where("day",">=",RF.from).where("day","<=",RF.to).get().then(function(s){return{id:id,rows:s.docs.map(function(d){return d.data()}).sort(function(a,b){return a.ts-b.ts})}})})).then(function(r){LOGS=r;draw()}).catch(function(){LOGS=[];draw()})}
+  Promise.all(ids.map(function(id){return db.collection("lines/"+id+"/log").where("day",">=",RF.from).where("day","<=",RF.to).get().then(function(s){return{id:id,rows:s.docs.map(function(d){return d.data()}).sort(function(a,b){return a.ts-b.ts})}})})).then(function(r){LOGR="";LOGS=r;draw()}).catch(function(e){LOGS=[];LOGR=(e&&(e.code||e.message))||"خطأ في القراءة";draw()})}
 function csv(){var r=[["الخط","التاريخ","الاتجاه","المحطة","وقت الوصول","وقت التحرك","الانتظار ثانية","المسموح ثانية","المؤكدين","الحاضرين","ملاحظة","اللي اتأخر","ركبوا","وصل الشركة","خرج من الشركة"]];
   (LOGS||[]).forEach(function(x){var cm={};
     x.rows.forEach(function(l){if(!l.co)return;var k=(l.day||"")+"|"+(l.dir||"go");cm[k]=cm[k]||{};if(l.s=="وصل الشركة")cm[k].in=l.arr||l.t||"";else cm[k].out=l.arr||l.t||""});
@@ -408,7 +408,7 @@ function csv(){var r=[["الخط","التاريخ","الاتجاه","المحط�
 function dlcsv(){var b=new Blob([csv()],{type:"text/csv;charset=utf-8"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="arrivals-"+RF.from+"_"+RF.to+".csv";document.body.appendChild(a);a.click();a.remove()}
 function repV(){rfDef();
   if(LOGS===null){if(!window._ll){window._ll=1;setTimeout(loadLogs,0)}return'<div class="card mut">جاري التحميل...</div>'}
-  var h='<div class="card"><b>تقرير الوصول والتحرك</b><div class="mut" style="margin:6px 0">من</div><input type="date" id="rf1" value="'+RF.from+'" onchange="rfSet()"><div class="mut">إلى</div><input type="date" id="rf2" value="'+RF.to+'" onchange="rfSet()"><select id="rfl" onchange="rfSet()"><option value="">كل الخطوط</option>'+lids().map(function(i){return'<option value="'+i+'"'+(RF.line==i?" selected":"")+'>'+esc(LINES[i].name)+'</option>'}).join("")+'</select><button class="btn" onclick="dlcsv()">⬇️ تنزيل Excel (CSV)</button><button class="btn s" onclick="window._ll=0;LOGS=null;draw()">🔄 تحديث</button></div>',any=false;
+  var h='<div class="card"><b>تقرير الوصول والتحرك</b>'+(ME.role=="sup"?'<div class="mut" style="margin:4px 0;font-weight:700">👁️ عرض للقراءة فقط — من غير أي تعديل أو حذف</div>':'')+'<div class="mut" style="margin:6px 0">من</div><input type="date" id="rf1" value="'+RF.from+'" onchange="rfSet()"><div class="mut">إلى</div><input type="date" id="rf2" value="'+RF.to+'" onchange="rfSet()"><select id="rfl" onchange="rfSet()"><option value="">كل الخطوط</option>'+lids().map(function(i){return'<option value="'+i+'"'+(RF.line==i?" selected":"")+'>'+esc(LINES[i].name)+'</option>'}).join("")+'</select><button class="btn" onclick="dlcsv()">⬇️ تنزيل Excel (CSV)</button><button class="btn s" onclick="window._ll=0;LOGS=null;draw()">🔄 تحديث</button></div>',any=false;
   LOGS.forEach(function(x){if(!x.rows.length||!LINES[x.id])return;any=true;
     var done=x.rows.filter(function(l){return!l.sk&&!l.co}),tot=done.reduce(function(s,l){return s+l.w},0),mx=done.length?done.reduce(function(m,l){return l.w>m.w?l:m},done[0]):null,ov=done.filter(function(l){return l.w>l.a}).length,lt={},cin="",cout="";
     x.rows.forEach(function(l){if(l.co){if(l.s=="وصل الشركة")cin=l.arr||l.t||"";else cout=l.arr||l.t||"";return}(l.late||[]).forEach(function(n){lt[n]=(lt[n]||0)+1})});
@@ -418,7 +418,8 @@ function repV(){rfDef();
       x.rows.map(function(l){
         if(l.co)return'<tr><td>'+esc(l.day||"")+'</td><td>'+(l.dir=="back"?"عودة":"ذهاب")+'</td><td><b>🏢 '+esc(l.s)+'</b></td><td>'+esc(l.arr||"")+'</td><td>'+(l.manual?"يدوي":"تلقائي")+'</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>';
         return'<tr><td>'+esc(l.day||"")+'</td><td>'+(l.dir=="back"?"عودة":"ذهاب")+'</td><td>'+esc(l.s)+'</td><td>'+(l.sk?"تخطي":esc(l.arr||"—"))+'</td><td>'+(l.sk?"—":esc(l.t))+'</td><td>'+(l.sk?"—":fmt(l.w))+'</td><td>'+(l.sk?"—":fmt(l.a))+'</td><td>'+(l.sk?"—":l.c+"/"+l.p)+'</td><td>'+(l.sk?"—":(l.b||0))+'</td></tr>'}).join("")+'</table></div></div>'});
-  return any?h:h+'<div class="card mut">مفيش رحلات في الفترة دي.</div>'}
+  if(LOGR)h+='<div class="card red"><b>مش قادر أقرأ سجلات الرحلات</b><div class="mut" style="margin-top:6px">السبب: '+esc(LOGR)+'</div><div class="mut">التقرير فاضي مش لأنه مفيش رحلات، لكن لأن قراءة السجلات اتلغت (صلاحيات Firestore).</div></div>';
+  return any?h:(LOGR?h:h+'<div class="card mut">مفيش رحلات في الفترة دي.</div>')}
 function canMng(u){return u.uid!=ME.uid&&(ME.role=="admin"||(ME.role=="mgr"&&["eng","driver","sup"].indexOf(u.role)>=0))}
 function changePw(){R="pw";draw()}
 function pwV(forced){var cu=auth.currentUser;
@@ -491,82 +492,6 @@ function setPwFor(u,pw,force){
     return db.doc("users/"+r.uid).set(d).then(function(){if(r.uid!=u.uid)return db.doc("users/"+u.uid).delete()}).then(function(){return r});
   });
 }
-function csvDl(name,head,rows){var t="\ufeff"+[head].concat(rows).map(function(a){return a.join(",")}).join("\n"),b=new Blob([t],{type:"text/csv;charset=utf-8"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove()}
-var BW={run:false,stop:false,rows:[],log:[],prog:"",ok:0,skip:0,fail:0,total:0};
-function bwlog(m){BW.log.push(m);var e=$("bwlog");if(e)e.textContent=BW.log.join("\n")}
-function bwprog(m){BW.prog=m;var e=$("bwprog");if(e)e.textContent=m}
-function bwCand(){var seen={},out=[];(USERS||[]).forEach(function(u){if(!u.uid||u.uid==ME.uid)return;if(!u.username)return;var k=uname(u.username);if(!k||k.indexOf("@")>=0)return;if(seen[k])return;seen[k]=1;out.push(Object.assign({},u,{username:k}))});return out}
-function bwV(){var n=bwCand().length;
-  return'<div class="card"><b>🔐 كلمة سر للكل</b><div class="mut" style="margin:6px 0">طريقتين، اختار واحدة. الاتنين بيحطوا كلمة سر مؤقتة، وأول ما أي واحد يدخل التطبيق هيقف عنده عند شاشة تغيير كلمة السر ومش هيفتح له أي شاشة تانية لحد ما يحط كلمة بتاعته.</div>'
-  +'<div class="mut" style="margin:10px 0 4px"><b>١) كلمة سر واحدة</b> تكتبها انت وكل الناس تاخدها.</div>'
-  +'<div class="pw"><input id="bwp1" type="password" placeholder="كلمة السر الموحدة (8 حروف على الأقل)" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'
-  +'<div class="pw"><input id="bwp2" type="password" placeholder="اكتبها تاني" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'
-  +'<button class="btn g" onclick="bwGo()">🔐 كلمة سر واحدة للكل ('+n+')</button>'
-  +'<div class="mut" style="margin:12px 0 4px"><b>٢) آخر ٦ أرقام من رقم كل واحد</b> — كل واحد كلمة سره من موبايله، وأسهل في التوزيع. (Firebase بيرفض كلمة سر أقل من ٦ حروف، فـ٤ أرقام لوحدها مش بتنفع.)</div>'
-  +'<button class="btn o" onclick="bwGo4()">🔢 آخر ٦ أرقام من رقم كل واحد ('+n+')</button>'
-  +'<button class="btn s" onclick="bwStop()">وقف</button>'
-  +'<div class="mut" style="margin-top:8px">هيتغير '+n+' حساب. الحساب اللي إنت فاتح بيه مش هيتغير — غيّر كلمتك من «تغيير كلمة السر».</div>'
-  +'<div id="bwprog" class="mut" style="margin-top:8px;font-weight:700">'+esc(BW.prog)+'</div><div id="bwlog" class="mut" style="margin-top:4px;white-space:pre-wrap;max-height:220px;overflow:auto">'+esc(BW.log.join("\n"))+'</div>'+(BW.rows.length?'<button class="btn" onclick="bwDl()">⬇️ تنزيل ملف كلمات السر</button> <button class="btn" onclick="bwChk()">✅ اتأكد إن كلمات السر شغالة ('+BW.rows.length+')</button>':"")+'</div>'}
-function bwGo(){
-  if(BW.run)return;
-  var p1=$("bwp1").value,p2=$("bwp2").value;
-  if(!p1||p1.length<8){alert("كلمة السر لازم 8 حروف على الأقل");return}
-  if(p1!==p2){alert("الكلمتين مش زي بعض");return}
-  var L=bwCand();if(!L.length){alert("مفيش مستخدمين تغيّرلهم");return}
-  if(!confirm("هتتحط نفس كلمة السر ("+p1+") لـ "+L.length+" مستخدم.\n\nأي حد فاتح التطبيق دلوقتي هيتقفل ويدخل بالكلمة دي، وأول ما يدخل هيتطلب منه يغيّرها لكلمة بتاعته.\n\nتكمل؟"))return;
-  bwRun(function(){return p1},"كلمة سر واحدة");}
-function bwGo4(){
-  if(BW.run)return;
-  var L=bwCand();if(!L.length){alert("مفيش مستخدمين تغيّرلهم");return}
-  if(!confirm("هتتحط لكل واحد كلمة سر = آخر ٦ أرقام من رقم موبايله.\n\nمثال: 01000000001 ← 000001\n\nأي حد فاتح التطبيق دلوقتي هيتقفل، وأول ما يدخل هيتطلب منه يغيّرها لكلمة بتاعته.\n\nتكمل؟"))return;
-  bwRun(function(u){return String(u.username||"").replace(/\D/g,"").slice(-6)},"آخر ٦ أرقام من رقم كل واحد");}
-function bwRun(pwFn,label){
-  var L=bwCand();
-  BW.run=true;BW.stop=false;BW.rows=[];BW.log=[];BW.prog="";BW.ok=0;BW.skip=0;BW.fail=0;BW.total=L.length;
-  bwlog("بدأنا: "+L.length+" حساب — "+label);
-  var i=0;
-  function step(){
-    if(BW.stop){BW.run=false;bwprog("");bwlog("اتوقف عند "+i+" من "+L.length);draw();return}
-    if(i>=L.length){BW.run=false;bwprog("خلص "+L.length+" من "+L.length);bwlog("خلص: "+BW.ok+" اتغيرت، "+BW.fail+" فشل");draw();if(BW.rows.length)setTimeout(bwDl,600);return}
-    var u=L[i++];bwprog(i+" من "+L.length+" — "+u.name);
-    var pw=pwFn(u);
-    if(!pw||pw.length<6){BW.fail++;bwlog("✗ "+u.name+" — رقمه مفيهوش ٦ أرقام");return new Promise(function(r){setTimeout(r,60)}).then(step)}
-    return setPwFor(u,pw,true).then(function(r){
-      var em=vEm(uname(u.username),r.ver);BW.ok++;BW.rows.push([u.name,(LINES[u.line]&&LINES[u.line].name)||"",u.username,pw,em]);bwlog("✓ "+u.name+" → "+u.username+" · "+pw);
-      var dup=(USERS||[]).filter(function(x){return sameU(x.username,u.username)&&x.uid!=u.uid&&x.uid!=r.uid});
-      return Promise.all(dup.map(function(x){return db.doc("users/"+x.uid).delete()}));
-    }).catch(function(e){
-      var c=(e&&(e.code||e.message))||"";
-      if(c=="auth/too-many-requests"){BW.run=false;bwprog("");bwlog("Firebase وقف الطلبات مؤقتاً. استنى شوية واضغط الزرار تاني — اللي خلص هيتعمل له كلمة سر جديدة تانية، فخد آخر ملف بس.");draw();return}
-      if(c=="auth/max-versions"){BW.fail++;bwlog("✗ "+u.name+" — وصل لآخر نسخة، لازم تحذفه وتضيفه من جديد")}
-      else{BW.fail++;bwlog("✗ "+u.name+" ("+c+")")}
-    }).then(function(){if(!BW.run)return;return new Promise(function(res){setTimeout(res,200)}).then(step)})
-  }
-  step();
-}
-function bwStop(){if(BW.run){BW.stop=true;bwlog("هيقف بعد الحساب اللي شغال…")}}
-function bwDl(){csvDl("logins.csv",["الاسم","الخط","اسم المستخدم","كلمة السر"],BW.rows.map(function(r){return r.slice(0,4)}))}
-function bwChk(){
-  if(BW.run)return;
-  if(!BW.rows.length){alert("مفيش كلمات سر من آخر مرة");return}
-  if(!confirm("هجرّب الدخول بكل كلمة سر من آخر مرة وأتأكد إنها شغالة ("+BW.rows.length+" حساب). مش بيغيّر أي حاجة ومش بيأثر على جلستك. تكمل؟"))return;
-  BW.run=true;BW.stop=false;BW.ok=0;BW.fail=0;BW.total=BW.rows.length;BW.prog="";BW.log=[];
-  bwlog("بنتأكد من "+BW.rows.length+" كلمة سر…");
-  var i=0;
-  function step(){
-    if(BW.stop){BW.run=false;bwprog("");bwlog("اتوقف الفحص عند "+i+" من "+BW.rows.length);draw();return}
-    if(i>=BW.rows.length){BW.run=false;bwprog("خلص الفحص "+BW.rows.length+" من "+BW.rows.length);bwlog("الفحص: "+BW.ok+" شغالة، "+BW.fail+" مش شغالة");draw();return}
-    var r=BW.rows[i++],em=r[4]||vEm(uname(r[2]),1);bwprog(i+" من "+BW.rows.length+" — "+r[0]);
-    return sec().auth().signInWithEmailAndPassword(em,r[3]).then(function(){return secOut()}).then(function(){
-      BW.ok++;bwlog("✓ "+r[0]+" — "+"\u2066"+em+"\u2069");
-    }).catch(function(e){
-      var c=(e&&(e.code||e.message))||"";
-      if(c=="auth/too-many-requests"){BW.run=false;bwprog("");bwlog("Firebase وقف الطلبات مؤقتاً. استنى شوية وابدأ الفحص تاني.");draw();return}
-      BW.fail++;bwlog("✗ "+r[0]+" — "+"\u2066"+em+"\u2069"+" ("+c+")");
-    }).then(function(){if(!BW.run)return;return new Promise(function(res){setTimeout(res,150)}).then(step)});
-  }
-  step();
-}
 function impGo(){
   if(IMP.busy)return;var raw=$("imt").value.trim();if(!raw){alert("الصق البيانات الأول");return}
   var rows=raw.split(/\r?\n/).map(function(l){return l.split(/[,\t]/).map(function(x){return x.trim().replace(/^\ufeff/,"")})}).filter(function(r){return r.length>=4&&r[0]});
@@ -600,7 +525,7 @@ function impGo(){
 function tabs(){var n=Object.keys(LINES).filter(function(i){return alerts(i).length}).length,t;
   var m=["mon","📊 المتابعة"+(n?" ("+n+")":"")];
   if(isM())t=[m,["map","🗺️ الخريطة"],["rep","📑 التقرير"],["users","👥 المستخدمين"],["lines","🧭 الخطوط"],["imp","📥 استيراد"]];
-  else if(ME.role=="sup")t=[m,["map","🗺️ الخريطة"]];
+  else if(ME.role=="sup")t=[m,["map","🗺️ الخريطة"],["rep","📑 التقرير"]];
   else t=[[ME.role,ME.role=="driver"?"🧑‍✈️ السائق":"👷 المهندس"]];
   t.push(["pw","🔑 كلمة السر"]);t.push(["out","🚪 خروج"]);
   $("tabs").innerHTML=t.map(function(x){return'<button class="'+(R==x[0]?"on":"")+'" onclick="'+(x[0]=="out"?"logout()":x[0]=="pw"?"R=&quot;pw&quot;;draw()":"R=&quot;"+x[0]+"&quot;;draw()")+'">'+x[1]+'</button>'}).join("")}
@@ -613,7 +538,7 @@ function draw(){
   var a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&$("v").contains(a))return;
   $("who").textContent="· "+ME.name;tabs();
   if(ME.mustChange){$("tabs").innerHTML='<button onclick="logout()">🚪 خروج</button>';$("v").innerHTML=pwV(true);showMap(false);return}
-  var v=R=="pw"?pwV():ME.role=="driver"?driverV():ME.role=="eng"?engV():R=="map"?mapV():R=="users"&&isM()?usersV():R=="lines"&&isM()?linesV():R=="rep"&&isM()?repV():R=="imp"&&isM()?impV():monV();
+  var v=R=="pw"?pwV():ME.role=="driver"?driverV():ME.role=="eng"?engV():R=="map"?mapV():R=="users"&&isM()?usersV():R=="lines"&&isM()?linesV():R=="rep"&&canRep()?repV():R=="imp"&&isM()?impV():monV();
   $("v").innerHTML=v;
   if(ME.role=="eng")updMap(ME.line);else if(R=="map")updMap(SEL||lids()[0]);else showMap(false);
   tick()}
