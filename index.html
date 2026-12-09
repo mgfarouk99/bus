@@ -330,7 +330,7 @@ function ensureStop(l,nm){var S=stopsBase(l)||[],f=S.filter(function(s){return S
   if(f)return Promise.resolve(f.id);
   var id=sid(),N=S.concat([{id:id,n:nm}]);
   return db.doc("lines/"+l).update({stops:N}).then(function(){return id})}
-function addUser(){var n=$("un").value.trim(),u=$("uu").value,p=$("up").value,ph=$("uph").value.trim(),ns=$("unstop")?$("unstop").value.trim():"";
+function addUser(){var n=$("un").value.trim(),u=$("uu").value,p=$("up").value,ph=$("uph").value.trim(),ns=$("unstop")?$("unstop").value.trim():"",tt=$("utitle")?$("utitle").value.trim():"";
   if(!n||!u||p.length<8){alert("اكتب الاسم واسم المستخدم وكلمة سر 8 حروف على الأقل");return}
   if((UF.role=="driver"||UF.role=="eng")&&!UF.line){alert("اختار الخط");return}
   if(UF.role=="eng"&&!UF.stop&&!ns){alert("اختار المحطة من القايمة أو اكتب اسمها في الخانة اللي جنبها");return}
@@ -338,9 +338,9 @@ function addUser(){var n=$("un").value.trim(),u=$("uu").value,p=$("up").value,ph
   (UF.role=="eng"&&ns?ensureStop(UF.line,ns):Promise.resolve(stopId)).then(function(sid2){
     if(sid2)stopId=sid2;
     var a2=sec();
-    return a2.auth().createUserWithEmailAndPassword(u2e(uname(u)),p).then(function(c){var id=c.user.uid;return a2.auth().signOut().then(function(){return db.doc("users/"+id).set({name:n,role:UF.role,line:UF.role=="eng"||UF.role=="driver"?UF.line:"",stop:UF.role=="eng"?stopId:"",phone:ph,active:true,ver:1,username:uname(u)})})})
+    return a2.auth().createUserWithEmailAndPassword(u2e(uname(u)),p).then(function(c){var id=c.user.uid;return a2.auth().signOut().then(function(){return db.doc("users/"+id).set({name:n,role:UF.role,line:UF.role=="eng"||UF.role=="driver"?UF.line:"",stop:UF.role=="eng"?stopId:"",phone:ph,active:true,ver:1,username:uname(u),title:tt})})})
   })
-  .then(function(){alert("تمت الإضافة");["un","uu","up","uph","unstop"].forEach(function(i){var e=$(i);if(e)e.value=""});draw()}).catch(function(e){alert(e.code=="auth/email-already-in-use"?"اسم المستخدم ده موجود":"فشلت الإضافة: "+(e.code||e.message))})}
+  .then(function(){alert("تمت الإضافة");["un","utitle","uu","up","uph","unstop"].forEach(function(i){var e=$(i);if(e)e.value=""});draw()}).catch(function(e){alert(e.code=="auth/email-already-in-use"?"اسم المستخدم ده موجود":"فشلت الإضافة: "+(e.code||e.message))})}
 function delUser(id){if(confirm("حذف المستخدم ده؟ مش هيقدر يدخل تاني."))db.doc("users/"+id).delete()}
 var RN={admin:"مدير النظام",mgr:"مدير",sup:"سوبرفايزر",driver:"سائق",eng:"مهندس"};
 var USF={q:"",line:"",role:""};
@@ -351,6 +351,7 @@ function usMatch(u){
   if(!q)return true;
   var ql=q.toLowerCase(),qd=q.replace(/\D/g,"");
   if(String(u.name||"").toLowerCase().indexOf(ql)>=0)return true;
+  if(String(u.title||"").toLowerCase().indexOf(ql)>=0)return true;
   if(String(u.username||"").toLowerCase().indexOf(ql)>=0)return true;
   if(qd){var ud=String(u.username||"").replace(/\D/g,""),pd=String(u.phone||"").replace(/\D/g,"");
     if(ud.indexOf(qd)>=0||pd.indexOf(qd)>=0)return true}
@@ -361,12 +362,12 @@ function usersRows(){
   var h='<div style="margin:6px 0"><b>المستخدمين ('+L.length+' من '+all.length+')</b>'+(USF.q||USF.line||USF.role?' <span class="mut">· فلتر شغال</span>':'')+'</div>';
   if(!L.length)h+='<div class="mut">مفيش نتائج. جرّب كلمة تانية أو شيل الفلتر.</div>';
   L.forEach(function(u){var st=(LINES[u.line]&&stopsOf(u.line).filter(function(s){return s.id==u.stop})[0])||{};
-    h+='<div class="row" style="margin-top:8px"><span>'+esc(u.name)+' <span class="mut">· '+RN[u.role]+(LINES[u.line]?" · "+esc(LINES[u.line].name):"")+(st.n?" · "+esc(st.n):"")+'</span></span>'+(canMng(u)?'<button class="btn s sm" onclick="resetPw(\''+u.uid+'\')">🔑</button> <button class="btn o sm" onclick="roleAsk(\''+u.uid+'\')">✏️ الدور</button> <button class="btn r sm" onclick="delUser(\''+u.uid+'\')">حذف</button>':"")+'</div>'});
+    h+='<div class="row" style="margin-top:8px"><span>'+esc(u.name)+(u.title?' <span class="mut">('+esc(u.title)+')</span>':"")+' <span class="mut">· '+RN[u.role]+(LINES[u.line]?" · "+esc(LINES[u.line].name):"")+(st.n?" · "+esc(st.n):"")+'</span></span>'+(canMng(u)?'<button class="btn s sm" onclick="resetPw(\''+u.uid+'\')">🔑</button> <button class="btn o sm" onclick="roleAsk(\''+u.uid+'\')">✏️ الدور</button> <button class="btn r sm" onclick="delUser(\''+u.uid+'\')">حذف</button>':"")+'</div>'});
   return h}
 function usQ(v){USF.q=v;var b=$("usbox");if(b)b.innerHTML=usersRows()}
 function usSet(k,v){USF[k]=v;var b=$("usbox");if(b)b.innerHTML=usersRows()}
 function usersV(){
-  var ids=lids(),h='<div class="card"><b>إضافة مستخدم</b><div style="height:8px"></div><input id="un" placeholder="الاسم"><input id="uu" placeholder="اسم المستخدم (مثلاً رقم الموبايل)"><div class="pw"><input id="up" type="password" placeholder="كلمة السر (8 حروف على الأقل)"><button type="button" class="eye" onclick="eye(this)">👁</button></div><input id="uph" type="tel" placeholder="رقم الموبايل بالكود 2010... (للواتساب)">'+
+  var ids=lids(),h='<div class="card"><b>إضافة مستخدم</b><div style="height:8px"></div><input id="un" placeholder="الاسم"><input id="utitle" placeholder="المسمى الوظيفي (اختياري — للعرض بس)"><input id="uu" placeholder="اسم المستخدم (مثلاً رقم الموبايل)"><div class="pw"><input id="up" type="password" placeholder="كلمة السر (8 حروف على الأقل)"><button type="button" class="eye" onclick="eye(this)">👁</button></div><input id="uph" type="tel" placeholder="رقم الموبايل بالكود 2010... (للواتساب)">'+
     '<select onchange="ufSet(\'role\',this.value)">'+(ME.role=="admin"?["eng","driver","sup","mgr","admin"]:["eng","driver","sup"]).map(function(r){return'<option value="'+r+'"'+(UF.role==r?" selected":"")+'>'+RN[r]+'</option>'}).join("")+'</select>';
   if(UF.role=="eng"||UF.role=="driver")h+='<select onchange="ufSet(\'line\',this.value)"><option value="">اختار الخط</option>'+ids.map(function(i){return'<option value="'+i+'"'+(UF.line==i?" selected":"")+'>'+esc(LINES[i].name)+'</option>'}).join("")+'</select>';
   if(UF.role=="eng"&&UF.line)h+='<div class="two"><select onchange="ufSet(\'stop\',this.value)"><option value="">اختار المحطة</option>'+stopsBase(UF.line).map(function(s){return'<option value="'+s.id+'"'+(UF.stop==s.id?" selected":"")+'>'+esc(s.n)+'</option>'}).join("")+'</select><input id="unstop" placeholder="أو اكتب اسم محطة جديدة"></div>';
@@ -470,7 +471,7 @@ function pwrGo(){var e=$("rpw"),pw=e?e.value:"",u=PWRU;if(!u){pwrClose();return}
   pwrClose();
   setPwFor(u,pw,true).then(function(){alert("تم. كلمة السر الجديدة شغالة، وأول ما يدخل هيتطلب منه يغيّرها لكلمة بتاعته.")}).catch(function(e2){var c=(e2&&(e2.code||e2.message))||"";alert(c=="auth/max-versions"?"وصل لآخر نسخة. احذفه وأضفه من جديد":"فشل: "+c)})}
 var ROU=null,RS={role:"",line:"",stop:""};
-function roleAsk(id){roleClose();var u=(id&&typeof id=="object")?id:(USERS||[]).filter(function(x){return x.uid==id})[0];if(!u)return;ROU=u;RS={role:u.role||"eng",line:u.line||"",stop:u.stop||""};
+function roleAsk(id){roleClose();var u=(id&&typeof id=="object")?id:(USERS||[]).filter(function(x){return x.uid==id})[0];if(!u)return;ROU=u;RS={role:u.role||"eng",line:u.line||"",stop:u.stop||"",title:u.title||""};
   var d=document.createElement("div");d.id="roleBox";
   d.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px";
   d.innerHTML='<div class="card" style="max-width:400px;width:100%;margin:0" id="roleInner"></div>';
@@ -478,6 +479,7 @@ function roleAsk(id){roleClose();var u=(id&&typeof id=="object")?id:(USERS||[]).
 function roleDraw(){var e=$("roleInner");if(!e)return;e.innerHTML=roleBody()}
 function roleBody(){var u=ROU,ids=lids(),roles=(ME.role=="admin"?["eng","driver","sup","mgr","admin"]:["eng","driver","sup"]);
   var h='<b>تعديل دور '+esc(u.name)+'</b><div class="mut" style="margin:6px 0">بيتغيّر مستند المستخدم بس. الحساب نفسه وكلمة السر ما بيتغيروش.</div>'
+   +'<div class="mut" style="margin:8px 0 4px">المسمى الوظيفي (للعرض بس — مش بيغيّر الصلاحيات)</div><input id="rtitle" placeholder="مثال: HR، إداري، محاسب" value="'+esc(RS.title||"")+'" oninput="RS.title=this.value">'
    +'<select onchange="roleSet(\'role\',this.value)">'+roles.map(function(r){return'<option value="'+r+'"'+(RS.role==r?" selected":"")+'>'+RN[r]+'</option>'}).join("")+'</select>';
   if(RS.role=="eng"||RS.role=="driver")h+='<select onchange="roleSet(\'line\',this.value)"><option value="">اختار الخط</option>'+ids.map(function(i){return'<option value="'+i+'"'+(RS.line==i?" selected":"")+'>'+esc(LINES[i].name)+'</option>'}).join("")+'</select>';
   if(RS.role=="eng"&&RS.line)h+='<select onchange="roleSet(\'stop\',this.value)"><option value="">اختار المحطة</option>'+stopsBase(RS.line).map(function(s){return'<option value="'+s.id+'"'+(RS.stop==s.id?" selected":"")+'>'+esc(s.n)+'</option>'}).join("")+'</select>';
@@ -488,7 +490,7 @@ function roleGo(){var u=ROU;if(!u){roleClose();return}
   if(!canMng(u)){alert("مش مسموح تعدّل الدور ده");return}
   if((RS.role=="eng"||RS.role=="driver")&&!RS.line){alert("اختار الخط");return}
   if(RS.role=="eng"&&!RS.stop){alert("اختار المحطة");return}
-  var o={role:RS.role,line:(RS.role=="eng"||RS.role=="driver")?RS.line:"",stop:RS.role=="eng"?RS.stop:""},nm=RN[RS.role];
+  var o={role:RS.role,line:(RS.role=="eng"||RS.role=="driver")?RS.line:"",stop:RS.role=="eng"?RS.stop:"",title:String(RS.title||"").trim()},nm=RN[RS.role];
   roleClose();
   db.doc("users/"+u.uid).update(o).then(function(){alert("بقى "+nm+". لازم يعمل refresh أو يدخل تاني عشان تفتح شاشته الجديدة.")}).catch(function(e){alert("فشل: "+((e&&(e.code||e.message))||""))})}
 function roleClose(){var d=$("roleBox");if(d)d.parentNode.removeChild(d)}
