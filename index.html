@@ -20,6 +20,7 @@ select,input,textarea{width:100%;padding:10px;border-radius:10px;border:1px soli
 .btn{width:100%;padding:13px;border:0;border-radius:12px;font-size:15px;font-weight:600;color:#fff;background:var(--pri);margin-top:8px;cursor:pointer}
 .btn.g{background:var(--ok)}.btn.o{background:var(--warn)}.btn.r{background:var(--bad)}.btn.s{background:var(--mut)}.btn.sm{width:auto;margin:0;padding:6px 12px;font-size:13px}
 .sos{display:flex;gap:6px}.sos .btn{font-size:13px;padding:10px 2px}
+.two{display:flex;gap:8px}.two>*{flex:1;min-width:0}
 .big{font-size:44px;font-weight:700;text-align:center;margin:6px 0}
 .bar{height:8px;border-radius:6px;background:var(--bd);overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:var(--pri)}
 .pill{display:inline-block;padding:3px 10px;border-radius:20px;font-size:12px;color:#fff}
@@ -76,6 +77,10 @@ function sameU(a,b){return uname(a)==uname(b)}
 function u2e(u){var x=uname(u);return x.indexOf("@")>0?x:x+"@bus.local"}
 function isM(){return !!ME&&(ME.role==="mgr"||ME.role==="admin")}
 function canRep(){return isM()||!!(ME&&ME.role==="sup")}   /* التقرير: المدير والسوبرفايزر */
+function weakPw(p){return String(p==null?"":p).trim()==="11111111"}
+function weakOn(){try{return localStorage.getItem("pwWeak")==="1"}catch(e){return false}}
+function setWeak(v){try{localStorage.setItem("pwWeak",v?"1":"0")}catch(e){}}
+function weakOnly(){return weakOn()&&!MCS}
 function sec(){return firebase.apps.filter(function(a){return a.name=="sec"})[0]||firebase.initializeApp(CFG,"sec")}
 function tryLogin(u,p){var b=u.trim().toLowerCase().replace(/\s+/g,"");if(b.indexOf("@")>0)return auth.signInWithEmailAndPassword(b,p);
   var bs=[uname(b)],a2=altU(b);if(a2&&a2!=bs[0])bs.push(a2);
@@ -87,7 +92,7 @@ function today(){return new Date().toISOString().slice(0,10)}
 function hm(){return new Date().toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"})}
 function fmt(s){var n=Math.abs(s);return(s<0?"-":"")+Math.floor(n/60)+":"+("0"+(n%60)).slice(-2)}
 function sid(){return"s"+Math.random().toString(36).slice(2,8)}
-var DBG={},ME=null,AS="load",LE="",SETUP=false,BOOT=false,LINES={},TRIPS={},ENGU=[],ENGST={},USERS=[],R="",SEL="",UF={role:"eng",line:"",stop:""},LOGS=null,LOGR="",UN=[],PWMSG="",MAP=null,NOTI="",RST="",TRD=false,END=false,EC=0,G={on:false,lat:null,lng:null,acc:0,spd:0,err:"",wid:null,last:0,lock:0,inCo:false};
+var DBG={},ME=null,AS="load",LE="",SETUP=false,BOOT=false,LINES={},TRIPS={},ENGU=[],ENGST={},USERS=[],R="",SEL="",UF={role:"eng",line:"",stop:""},LOGS=null,LOGR="",MCS=false,UN=[],PWMSG="",MAP=null,NOTI="",RST="",TRD=false,END=false,EC=0,G={on:false,lat:null,lng:null,acc:0,spd:0,err:"",wid:null,last:0,lock:0,inCo:false};
 var SEED={faisal:["فيصل",["أول الطالبية","العشرين","أول فيصل","الدقي","شارع المساحة"]],maadi:["المعادي",[]],tagamoa:["التجمع",[]],shorouk1:["الشروق 1",[]],shorouk2:["الشروق 2",[]],madinaty:["مدينتي",[]],capital:["العاصمة",[]],oct:["حدائق أكتوبر",[]],ahram:["حدائق الأهرام",[]],haram:["الهرم",[]]};
 /* ---------- بيانات مساعدة ---------- */
 function T(l){return TRIPS[l]||{idx:0,phase:"idle",used:0,t0:0,allow:0,sos:null,day:"",lateNow:[],dir:"go",coIn:"",coOut:""}}
@@ -183,7 +188,7 @@ function gpsCard(l,s){
 function sosCard(){
   return '<div class="mut" style="margin-top:6px">بلاغ طوارئ للمدير:</div><div class="sos"><button class="btn r" onclick="act(\'sos\',\'عطل\')">🔧 عطل</button><button class="btn r" onclick="act(\'sos\',\'زحمة\')">🚦 زحمة</button><button class="btn r" onclick="act(\'sos\',\'حادث\')">🚨 حادث</button></div>'}
 /* ---------- الدخول ---------- */
-function doLogin(){var u=$("lu").value,p=$("lp").value;if(!u||!p)return;LE="";
+function doLogin(){var u=$("lu").value,p=$("lp").value;if(!u||!p)return;LE="";setWeak(weakPw(p));
   if("Notification" in window&&Notification.permission=="default")Notification.requestPermission();
   tryLogin(u,p).catch(function(e){LE=(e.code=="auth/invalid-credential"||e.code=="auth/wrong-password"||e.code=="auth/user-not-found")?"اسم المستخدم أو كلمة السر غلط":why(e);draw()})}
 function why(e){var c=e&&(e.code||e.message)||"";
@@ -205,10 +210,10 @@ function forgot(){var u=prompt("اكتب بريدك الإلكتروني الل�
 function loadProfile(user){db.doc("users/"+user.uid).get().then(function(d){
   var w="";if(!d.exists)w="مفيش مستند باسم الـUID ده جوه collection اسمها users";else if(d.data().active===false)w="الحساب معطّل (active = false)";
   if(w){DBG={u:user.uid,e:user.email,w:w};AS="noprof";draw();return}
-  ME=Object.assign({uid:user.uid},d.data());AS="in";R=(isM()||ME.role=="sup")?"mon":ME.role;start();draw()}).catch(function(e){DBG={u:user.uid,e:user.email,w:"خطأ في قراءة الملف: "+(e.code||e.message)+" (غالباً قواعد Firestore مش منشورة صح)"};AS="noprof";draw()})}
+  ME=Object.assign({uid:user.uid},d.data());MCS=!!ME.mustChange;if(!ME.mustChange&&weakOn())ME.mustChange=true;AS="in";R=(isM()||ME.role=="sup")?"mon":ME.role;start();draw()}).catch(function(e){DBG={u:user.uid,e:user.email,w:"خطأ في قراءة الملف: "+(e.code||e.message)+" (غالباً قواعد Firestore مش منشورة صح)"};AS="noprof";draw()})}
 function cpUid(){var u=DBG.u;if(navigator.clipboard)navigator.clipboard.writeText(u).then(function(){alert("اتنسخ")},function(){prompt("انسخ الـUID",u)});else prompt("انسخ الـUID",u)}
 auth.onAuthStateChanged(function(u){if(BOOT)return;if(!u){stop();ME=null;AS="out";draw();return}AS="load";draw();loadProfile(u)});
-function logout(){stop();gpsOff();auth.signOut()}
+function logout(){setWeak(false);stop();gpsOff();auth.signOut()}
 function stop(){UN.forEach(function(f){f()});UN=[];LINES={};TRIPS={};ENGU=[];ENGST={};USERS=[];LOGS=null;RST="";TRD=false;END=false;EC=0;G.inCo=false}
 function start(){
   var boss=isM()||ME.role=="sup";
@@ -345,13 +350,21 @@ function updMap(l,hi){
 function mapV(){return lineSel("setSel")+'<div class="mut">المحطات بتظهر على الخريطة بعد ما السائق يحفظ موقعها. الباص بيظهر لما GPS السائق يشتغل.</div>'}
 /* ---------- إدارة المستخدمين والخطوط (مدير) ---------- */
 function ufSet(k,v){UF[k]=v;if(k=="line")UF.stop="";draw()}
-function addUser(){var n=$("un").value.trim(),u=$("uu").value,p=$("up").value,ph=$("uph").value.trim();
+function ensureStop(l,nm){var S=stopsBase(l)||[],f=S.filter(function(s){return String(s.n||"").trim()===nm})[0];
+  if(f)return Promise.resolve(f.id);
+  var id=sid(),N=S.concat([{id:id,n:nm}]);
+  return db.doc("lines/"+l).update({stops:N}).then(function(){return id})}
+function addUser(){var n=$("un").value.trim(),u=$("uu").value,p=$("up").value,ph=$("uph").value.trim(),ns=$("unstop")?$("unstop").value.trim():"";
   if(!n||!u||p.length<8){alert("اكتب الاسم واسم المستخدم وكلمة سر 8 حروف على الأقل");return}
   if((UF.role=="driver"||UF.role=="eng")&&!UF.line){alert("اختار الخط");return}
-  if(UF.role=="eng"&&!UF.stop){alert("اختار المحطة");return}
-  var a2=sec();
-  a2.auth().createUserWithEmailAndPassword(u2e(uname(u)),p).then(function(c){var id=c.user.uid;return a2.auth().signOut().then(function(){return db.doc("users/"+id).set({name:n,role:UF.role,line:UF.role=="eng"||UF.role=="driver"?UF.line:"",stop:UF.role=="eng"?UF.stop:"",phone:ph,active:true,ver:1,username:uname(u)})})})
-  .then(function(){alert("تمت الإضافة");["un","uu","up","uph"].forEach(function(i){$(i).value=""});draw()}).catch(function(e){alert(e.code=="auth/email-already-in-use"?"اسم المستخدم ده موجود":"فشلت الإضافة: "+e.code)})}
+  if(UF.role=="eng"&&!UF.stop&&!ns){alert("اختار المحطة من القايمة أو اكتب اسمها في الخانة اللي جنبها");return}
+  var stopId=UF.stop;
+  (UF.role=="eng"&&ns?ensureStop(UF.line,ns):Promise.resolve(stopId)).then(function(sid2){
+    if(sid2)stopId=sid2;
+    var a2=sec();
+    return a2.auth().createUserWithEmailAndPassword(u2e(uname(u)),p).then(function(c){var id=c.user.uid;return a2.auth().signOut().then(function(){return db.doc("users/"+id).set({name:n,role:UF.role,line:UF.role=="eng"||UF.role=="driver"?UF.line:"",stop:UF.role=="eng"?stopId:"",phone:ph,active:true,ver:1,username:uname(u)})})})
+  })
+  .then(function(){alert("تمت الإضافة");["un","uu","up","uph","unstop"].forEach(function(i){var e=$(i);if(e)e.value=""});draw()}).catch(function(e){alert(e.code=="auth/email-already-in-use"?"اسم المستخدم ده موجود":"فشلت الإضافة: "+(e.code||e.message))})}
 function delUser(id){if(confirm("حذف المستخدم ده؟ مش هيقدر يدخل تاني."))db.doc("users/"+id).delete()}
 var RN={admin:"مدير النظام",mgr:"مدير",sup:"سوبرفايزر",driver:"سائق",eng:"مهندس"};
 var USF={q:"",line:"",role:""};
@@ -380,7 +393,7 @@ function usersV(){
   var ids=lids(),h='<div class="card"><b>إضافة مستخدم</b><div style="height:8px"></div><input id="un" placeholder="الاسم"><input id="uu" placeholder="اسم المستخدم (مثلاً رقم الموبايل)"><div class="pw"><input id="up" type="password" placeholder="كلمة السر (8 حروف على الأقل)"><button type="button" class="eye" onclick="eye(this)">👁</button></div><input id="uph" type="tel" placeholder="رقم الموبايل بالكود 2010... (للواتساب)">'+
     '<select onchange="ufSet(\'role\',this.value)">'+(ME.role=="admin"?["eng","driver","sup","mgr","admin"]:["eng","driver","sup"]).map(function(r){return'<option value="'+r+'"'+(UF.role==r?" selected":"")+'>'+RN[r]+'</option>'}).join("")+'</select>';
   if(UF.role=="eng"||UF.role=="driver")h+='<select onchange="ufSet(\'line\',this.value)"><option value="">اختار الخط</option>'+ids.map(function(i){return'<option value="'+i+'"'+(UF.line==i?" selected":"")+'>'+esc(LINES[i].name)+'</option>'}).join("")+'</select>';
-  if(UF.role=="eng"&&UF.line)h+='<select onchange="ufSet(\'stop\',this.value)"><option value="">اختار المحطة</option>'+stopsBase(UF.line).map(function(s){return'<option value="'+s.id+'"'+(UF.stop==s.id?" selected":"")+'>'+esc(s.n)+'</option>'}).join("")+'</select>';
+  if(UF.role=="eng"&&UF.line)h+='<div class="two"><select onchange="ufSet(\'stop\',this.value)"><option value="">اختار المحطة</option>'+stopsBase(UF.line).map(function(s){return'<option value="'+s.id+'"'+(UF.stop==s.id?" selected":"")+'>'+esc(s.n)+'</option>'}).join("")+'</select><input id="unstop" placeholder="أو اكتب اسم محطة جديدة"></div>';
   h+='<button class="btn g" onclick="addUser()">➕ إضافة</button></div>';
   h+=bwV();
   h+='<div class="card"><b>🔎 المستخدمين</b><div style="height:8px"></div>'
@@ -448,13 +461,13 @@ function repV(){rfDef();
 function canMng(u){return u.uid!=ME.uid&&(ME.role=="admin"||(ME.role=="mgr"&&["eng","driver","sup"].indexOf(u.role)>=0))}
 function changePw(){R="pw";draw()}
 function pwV(forced){var cu=auth.currentUser;
-  if(forced)return'<div class="card"><b>🔑 لازم تغيّر كلمة السر الأول</b><div class="mut" style="margin:6px 0">كلمة السر اللي معاك مؤقتة ومعروفة للمدير، فلازم تحط كلمة سر بتاعتك إنت قبل ما تستخدم التطبيق. مفيش أي شاشة تانية هتفتح قبل كده.</div><div class="mut">اسم المستخدم بتاعك: <b dir="ltr">'+esc(ME.username||"—")+'</b></div><div style="height:8px"></div><div class="pw"><input id="pw1" type="password" placeholder="كلمة السر الجديدة (8 حروف على الأقل)" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div><div class="pw"><input id="pw2" type="password" placeholder="اكتبها تاني" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'+(PWMSG?'<div class="al">'+esc(PWMSG)+'</div>':"")+'<button class="btn g" onclick="doPw1()">حفظ كلمة السر الجديدة</button><div class="mut" style="margin-top:8px">'+(cu?'الحساب المفتوح: <span dir="ltr">'+esc(cu.email||"")+'</span>':"")+'</div></div>';return'<div class="card"><b>🔑 تغيير كلمة السر</b><div class="mut" style="margin:6px 0">ده بيغيّر كلمة سرك إنت بس، ومحدش تاني بيتأثر.</div><div class="mut">اسم المستخدم بتاعك: <b dir="ltr">'+esc(ME.username||"—")+'</b></div><div style="height:8px"></div><div class="pw"><input id="pw0" type="password" placeholder="كلمة السر الحالية" autocomplete="current-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div><div class="pw"><input id="pw1" type="password" placeholder="كلمة السر الجديدة (8 حروف على الأقل)" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div><div class="pw"><input id="pw2" type="password" placeholder="اكتب الجديدة تاني"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'+(PWMSG?'<div class="al">'+esc(PWMSG)+'</div>':"")+'<button class="btn g" onclick="doPw()">حفظ كلمة السر الجديدة</button><div class="mut" style="margin-top:8px">'+(cu?'الحساب المفتوح: <span dir="ltr">'+esc(cu.email||"")+'</span>':"")+'</div></div>'}
+  if(forced)return'<div class="card"><b>🔑 لازم تغيّر كلمة السر الأول</b><div class="mut" style="margin:6px 0">كلمة السر اللي معاك مؤقتة ومعروفة للمدير، فلازم تحط كلمة سر بتاعتك إنت قبل ما تستخدم التطبيق. مفيش أي شاشة تانية هتفتح قبل كده.</div>'+(weakOnly()?'<div class="mut" style="margin:6px 0;font-weight:700">كلمة السر اللي بتدخل بيها دلوقتي هي 11111111، ومعروفة لأي حد يعرف اسم المستخدم بتاعك. اختار كلمة سر بتاعتك إنت.</div>':'')+'<div class="mut">اسم المستخدم بتاعك: <b dir="ltr">'+esc(ME.username||"—")+'</b></div><div style="height:8px"></div><div class="pw"><input id="pw1" type="password" placeholder="كلمة السر الجديدة (8 حروف على الأقل)" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div><div class="pw"><input id="pw2" type="password" placeholder="اكتبها تاني" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'+(PWMSG?'<div class="al">'+esc(PWMSG)+'</div>':"")+'<button class="btn g" onclick="doPw1()">حفظ كلمة السر الجديدة</button><div class="mut" style="margin-top:8px">'+(cu?'الحساب المفتوح: <span dir="ltr">'+esc(cu.email||"")+'</span>':"")+'</div></div>';return'<div class="card"><b>🔑 تغيير كلمة السر</b><div class="mut" style="margin:6px 0">ده بيغيّر كلمة سرك إنت بس، ومحدش تاني بيتأثر.</div><div class="mut">اسم المستخدم بتاعك: <b dir="ltr">'+esc(ME.username||"—")+'</b></div><div style="height:8px"></div><div class="pw"><input id="pw0" type="password" placeholder="كلمة السر الحالية" autocomplete="current-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div><div class="pw"><input id="pw1" type="password" placeholder="كلمة السر الجديدة (8 حروف على الأقل)" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div><div class="pw"><input id="pw2" type="password" placeholder="اكتب الجديدة تاني"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'+(PWMSG?'<div class="al">'+esc(PWMSG)+'</div>':"")+'<button class="btn g" onclick="doPw()">حفظ كلمة السر الجديدة</button><div class="mut" style="margin-top:8px">'+(cu?'الحساب المفتوح: <span dir="ltr">'+esc(cu.email||"")+'</span>':"")+'</div></div>'}
 function doPw1(){var n=$("pw1").value,c=$("pw2").value,cu=auth.currentUser;PWMSG="";
   if(!cu){PWMSG="مفيش حساب مفتوح";draw();return}
   if(!n||n.length<8){PWMSG="كلمة السر الجديدة لازم 8 حروف على الأقل";draw();return}
   if(n!==c){PWMSG="الجديدة واللي جنبها مش زي بعض";draw();return}
-  cu.updatePassword(n).then(function(){return db.doc("users/"+ME.uid).update({mustChange:false})})
-    .then(function(){ME.mustChange=false;PWMSG="";alert("اتغيرت كلمة السر. أهلاً بيك");draw()})
+  cu.updatePassword(n).then(function(){return MCS?db.doc("users/"+ME.uid).update({mustChange:false}):null})
+    .then(function(){MCS=false;ME.mustChange=false;setWeak(false);PWMSG="";alert("اتغيرت كلمة السر. أهلاً بيك");draw()})
     .catch(function(e){var c2=(e&&e.code)||"";PWMSG=(c2=="auth/requires-recent-login")?"الحساب محتاج دخول تاني: اخرج وادخل تاني بنفس الكلمة المؤقتة":"فشل: "+(c2||(e&&e.message)||"");draw()})}
 function doPw(){var o=$("pw0").value,n=$("pw1").value,c=$("pw2").value,cu=auth.currentUser;PWMSG="";
   if(!cu){PWMSG="مفيش حساب مفتوح";draw();return}
@@ -464,7 +477,7 @@ function doPw(){var o=$("pw0").value,n=$("pw1").value,c=$("pw2").value,cu=auth.c
   if(n===o){PWMSG="الجديدة زي القديمة. اختار واحدة تانية";draw();return}
   cu.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(cu.email,o))
     .then(function(){return cu.updatePassword(n)})
-    .then(function(){PWMSG="";alert("اتغيرت كلمة السر بتاعتك")})
+    .then(function(){setWeak(false);PWMSG="";alert("اتغيرت كلمة السر بتاعتك")})
     .catch(function(e){var c2=(e&&e.code)||"";PWMSG=(c2=="auth/wrong-password"||c2=="auth/invalid-credential")?"كلمة السر الحالية غلط":"فشل: "+(c2||(e&&e.message)||"");draw()})}
 function resetPw(id){var u=USERS.filter(function(x){return x.uid==id})[0];if(!u)return;
   if(!u.username){alert("الحساب ده ملوش اسم مستخدم محفوظ. احذفه واعمله من جديد");return}
