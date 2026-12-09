@@ -108,7 +108,7 @@ function allowFor(l,t){var S=stopsOf(l),P=0,i;for(i=t.idx;i<S.length;i++)P+=pres
 function usedNow(t){return t.used+(t.phase=="waiting"?Math.max(0,Math.round((Date.now()-t.t0)/1000)):0)}
 function setTrip(l,o){o.ts=Date.now();return db.doc("trips/"+l).set(o,{merge:true})}
 function logAdd(l,o){return db.collection("lines/"+l+"/log").add(Object.assign({t:hm(),day:today(),ts:Date.now()},o))}
-function nextIdx(l,i,d){var S=stopsOf(l,d);if(!END||!ENGU.length)return Math.min(i,S.length);while(i<S.length&&pres(S[i].id)==0){logAdd(l,{s:S[i].n,w:0,a:0,c:0,b:0,p:0,sk:1,late:[],arr:"",dir:d||T(l).dir||"go"});i++}return i}
+function nextIdx(l,i,d){var S=stopsOf(l,d);if(!END||!ENGU.length)return Math.min(i,S.length);while(i<S.length&&pres(S[i].id)==0){logAdd(l,{s:S[i].n,km:kmNum(l,S[i]),w:0,a:0,c:0,b:0,p:0,sk:1,late:[],arr:"",dir:d||T(l).dir||"go"});i++}return i}
 function alerts(l){var t=T(l),a=[],u=usedNow(t);
   if(t.sos)a.push("🚨 "+esc(t.sos.k)+" ("+esc(t.sos.t)+")");
   if(t.day==today()&&t.phase!="idle"&&t.phase!="done"&&(!t.gps||!t.ts||Date.now()-t.ts>180000))a.push("📡 GPS السواق واقف أو مفيش إشارة");
@@ -122,6 +122,9 @@ function coOf(l){var L=LINES[l];return(L&&L.company&&L.company.lat!=null&&L.comp
 function coRad(l){var c=coOf(l);return(c&&c.r)?c.r:100}
 function kmTxt(m){return(m/1000).toFixed(1)+" كم"}
 function stopKm(l,s){var co=coOf(l);if(!co||s.lat==null||s.lng==null)return null;return dist(co,s)}
+function engKm(u){var l=u&&u.line;if(!l||!LINES[l])return null;var s=stopsBase(l).filter(function(x){return x.id==u.stop})[0];return s?stopKm(l,s):null}
+function kmOr(v){return v==null?"—":kmTxt(v)}
+function kmNum(l,s){var d=stopKm(l,s);return d==null?null:Math.round(d/100)/10}
 function noLocLines(){var out=[];lids().forEach(function(l){var n=stopsBase(l).filter(function(s){return s.lat==null}).length;if(n)out.push({l:l,n:n,nm:(LINES[l]||{}).name||l})});return out}
 function sortStopsByCo(l){
   var S=stopsBase(l).slice();
@@ -230,7 +233,7 @@ function start(){
 function act(a,x){var l=ME.line,t=T(l),S=stopsOf(l),s=S[t.idx],ni;if(!s&&a!="sos"&&a!="reset"&&a!="co")return;
   if(a=="near"){setTrip(l,{phase:"near"});engAt(s.id).forEach(function(u){db.doc("lines/"+l+"/eng/"+u.uid).set({conf:false,board:false},{merge:true})})}
   if(a=="arrive"){var late=engAt(s.id).filter(function(u){return!absent(u)&&!confd(u)}).map(function(u){return u.name});setTrip(l,{phase:"waiting",t0:Date.now(),allow:allowFor(l,t),lateNow:late,arrAt:hm()})}
-  if(a=="go"){var w=Math.round((Date.now()-t.t0)/1000);logAdd(l,{s:s.n,w:w,a:t.allow,c:engAt(s.id).filter(confd).length,b:engAt(s.id).filter(boardd).length,p:pres(s.id),late:t.lateNow||[],arr:t.arrAt||"",dir:t.dir||"go"});ni=nextIdx(l,t.idx+1);setTrip(l,{used:t.used+w,idx:ni,phase:ni>=S.length?"done":"idle",lateNow:[]})}
+  if(a=="go"){var w=Math.round((Date.now()-t.t0)/1000);logAdd(l,{s:s.n,km:kmNum(l,s),w:w,a:t.allow,c:engAt(s.id).filter(confd).length,b:engAt(s.id).filter(boardd).length,p:pres(s.id),late:t.lateNow||[],arr:t.arrAt||"",dir:t.dir||"go"});ni=nextIdx(l,t.idx+1);setTrip(l,{used:t.used+w,idx:ni,phase:ni>=S.length?"done":"idle",lateNow:[]})}
   if(a=="sos")setTrip(l,{sos:{k:x,t:hm()}});
   if(a=="co")coTap(l);
   if(a=="reset"){var d=x||"go",same=t.day==today(),SD=stopsOf(l,d);ni=nextIdx(l,0,d);setTrip(l,{dir:d,idx:ni,phase:SD.length&&ni>=SD.length?"done":"idle",used:0,t0:0,allow:0,sos:null,day:today(),lateNow:[],arrAt:"",coIn:same?(t.coIn||""):"",coOut:same?(t.coOut||""):""})}}
@@ -289,36 +292,13 @@ function engV(){
   var l=ME.line,L=LINES[l],t=T(l),S=stopsOf(l);if(!L)return'<div class="card mut">جاري التحميل...</div>';
   var mi=S.findIndex(function(s){return s.id==ME.stop});if(mi<0)return'<div class="card">محطتك لسه مش متحددة. كلّم المدير.</div>';
   var s=S[mi],e=ENGd(ME),h='<h3 style="margin:0 0 10px">'+esc(L.name)+'</h3><div class="card"><div class="mut">محطتك</div><div style="font-size:20px;font-weight:700">'+esc(s.n)+'</div></div>';
-  var live=!!(t.gps&&t.ts&&Date.now()-t.ts<120000),cur=S[t.idx]||{},over=usedNow(t)>BUDGET;
-  var l1;
-  if(t.day!=today())l1="الرحلة لسه ما بدأتش النهاردة";
-  else if(t.phase=="done")l1="الرحلة خلصت";
-  else if(t.phase=="near")l1="الباص قرب من محطة "+((cur.n)||"");
-  else if(t.phase=="waiting")l1="الباص واقف في محطة "+((cur.n)||"");
-  else if(t.idx>0||t.used>0)l1="الباص في الطريق لمحطة "+((cur.n)||"");
-  else l1="الباص لسه ما بدأش التحرك";
-  var l2;
-  if(mi<t.idx||t.phase=="done")l2="الباص عدّى محطتك";
-  else if(mi==t.idx)l2="الباص في محطتك دلوقتي";
-  else l2="فاضل "+(mi-t.idx)+" محطة لمحطتك";
-  var l3;
-  if(!live)l3="الباص مش متتبع دلوقتي (GPS السواق مقفول أو آخر تحديث بقاله أكتر من دقيقتين)";
-  else if(s.lat==null)l3="محطتك لسه من غير موقع، فالمسافة مش معروفة";
-  else{var dm=Math.round(dist(t.gps,s));l3="المسافة بينك وبين الباص: "+(dm<1000?dm+" متر":kmTxt(dm))}
-  var l4="";
-  if(!e.abs){
-    if(mi<t.idx||t.phase=="done")l4="فاتك الباص النهاردة";
-    else if(mi==t.idx&&t.phase=="waiting"&&!e.conf)l4="الباص مستنيك — متأخر";
-    else if(mi==t.idx&&t.phase=="near"&&!e.conf)l4="الباص قرّب — انزل بسرعة";
-    else if(over)l4="الرحلة متأخرة عن الجدول";
-    else l4="ماشي في الوقت";
-  }
-  var l4c=(l4=="ماشي في الوقت")?"var(--ok)":((l4=="الرحلة متأخرة عن الجدول")?"var(--warn)":"var(--bad)");
-  h+='<div class="card"><div class="mut">حالة الباص — قراءة بس</div><div style="font-weight:700;margin-top:4px">'+esc(l1)+'</div><div style="margin-top:6px">'+esc(l2)+'</div><div class="mut" style="margin-top:6px">'+esc(l3)+'</div>'+(l4?'<div style="margin-top:6px;font-weight:700;color:'+l4c+'">'+esc(l4)+'</div>':'')+'</div>';
-  if(e.abs)h+='<div class="card">🚫 سجّلت إنك مش جاي النهاردة.</div>';
+  var live=t.gps&&t.ts&&Date.now()-t.ts<120000;
+  if(live&&s.lat!=null)h+='<div class="card">🚌 الباص على بعد '+Math.round(dist(t.gps,s))+' متر منك</div>';
+  if(t.phase=="done"||mi<t.idx)h+='<div class="card">الباص عدّى محطتك.</div>';
+  else if(e.abs)h+='<div class="card">🚫 سجّلت إنك مش جاي النهاردة.</div>';
   else if(mi==t.idx&&t.phase=="near"){h+='<div class="alert">🔔 الباص قرب!</div>'+(e.conf?'<div class="card">✅ تم التأكيد إنك واقف</div>':'<button class="btn g" onclick="engConf()">أنا واقف في مكاني ✅</button>')+(e.board?'<div class="card">✅ أكدت الركوب</div>':'<button class="btn" onclick="engBoard()">🚌 تأكيد الركوب</button>');var k=t.idx+":"+t.ts;if(NOTI!=t.idx+"n"){NOTI=t.idx+"n";notify("🔔 الباص قرب!")}}
   else if(mi==t.idx&&t.phase=="waiting")h+='<div class="card">🚌 الباص وصل، اركب دلوقتي.</div>'+(e.board?'<div class="card">✅ أكدت الركوب</div>':'<button class="btn g" onclick="engBoard()">🚌 تأكيد الركوب</button>');
-  else{}
+  else h+='<div class="card mut">الباص لسه في الطريق (باقي '+(mi-t.idx)+' محطة قبلك).</div>';
   if(!(mi==t.idx&&t.phase!="idle")&&mi>=t.idx&&t.phase!="done")h+='<button class="btn s" onclick="engAbs('+(!e.abs)+')">'+(e.abs?"↩️ هاجي النهاردة":"🚫 مش جاي النهاردة")+'</button>';
   return h}
 /* ---------- المتابعة (سوبرفايزر / مدير) ---------- */
@@ -335,14 +315,13 @@ function setSel(v){SEL=v;draw()}
 /* ---------- الخريطة ---------- */
 function showMap(b){$("mapbox").style.display=b?"block":"none"}
 function loadLeaflet(cb){if(window._lf)return;window._lf=1;var c=document.createElement("link");c.rel="stylesheet";c.href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css";document.head.appendChild(c);var j=document.createElement("script");j.src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js";j.onload=cb;j.onerror=function(){window._lf=0;$("map").innerHTML='<div class="card mut">تعذر تحميل الخريطة (شبكتك بتحجب cdnjs). باقي التطبيق شغال.</div>'};document.head.appendChild(j)}
-function updMap(l,hi){
+function updMap(l){
   if(!l)return;showMap(true);
-  if(typeof L==="undefined"){loadLeaflet(function(){updMap(l,hi)});return}
+  if(typeof L==="undefined"){loadLeaflet(function(){updMap(l)});return}
   if(!MAP){MAP=L.map("map");L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(MAP);MAP.setView([30.04,31.24],10);MAP.LG=L.layerGroup().addTo(MAP)}
   MAP.invalidateSize();MAP.LG.clearLayers();
   var S=stopsOf(l),pts=[],t=T(l);
-  S.forEach(function(s,i){if(s.lat==null)return;pts.push([s.lat,s.lng]);var mine=(hi&&s.id===hi),cc=mine?"#e11d48":(!s.ap?"#d97706":(i<t.idx?"#16a34a":i==t.idx?"#2563eb":"#64748b"));
-    L.circleMarker([s.lat,s.lng],{radius:mine?11:8,color:cc,weight:mine?3:1,fillColor:mine?"#e11d48":undefined,fillOpacity:mine?.55:.9}).bindTooltip((mine?"⭐ محطتك — ":"")+s.n+(s.ap?"":" (مش معتمد)"),{permanent:true,direction:"top"}).addTo(MAP.LG)});
+  S.forEach(function(s,i){if(s.lat==null)return;pts.push([s.lat,s.lng]);var cc=!s.ap?"#d97706":(i<t.idx?"#16a34a":i==t.idx?"#2563eb":"#64748b");L.circleMarker([s.lat,s.lng],{radius:8,color:cc,fillOpacity:.9}).bindTooltip(s.n+(s.ap?"":" (مش معتمد)"),{permanent:true,direction:"top"}).addTo(MAP.LG)});
   var co=coOf(l);if(co){L.circle([co.lat,co.lng],{radius:coRad(l),color:"#7c3aed",weight:1,fillColor:"#7c3aed",fillOpacity:.08}).addTo(MAP.LG);L.circleMarker([co.lat,co.lng],{radius:9,color:"#7c3aed",fillColor:"#7c3aed",fillOpacity:1}).bindTooltip("🏢 الشركة",{permanent:true,direction:"top"}).addTo(MAP.LG);pts.push([co.lat,co.lng])}
   if(pts.length>1)L.polyline(pts,{color:"#94a3b8"}).addTo(MAP.LG);
   if(t.gps&&t.ts&&Date.now()-t.ts<120000){var bp=[t.gps.lat,t.gps.lng];L.marker(bp,{icon:L.divIcon({html:"<div style='font-size:28px'>🚌</div>",className:"",iconSize:[30,30],iconAnchor:[15,15]})}).addTo(MAP.LG);pts.push(bp)}
@@ -386,7 +365,7 @@ function usersRows(){
   var h='<div style="margin:6px 0"><b>المستخدمين ('+L.length+' من '+all.length+')</b>'+(USF.q||USF.line||USF.role?' <span class="mut">· فلتر شغال</span>':'')+'</div>';
   if(!L.length)h+='<div class="mut">مفيش نتائج. جرّب كلمة تانية أو شيل الفلتر.</div>';
   L.forEach(function(u){var st=(LINES[u.line]&&stopsOf(u.line).filter(function(s){return s.id==u.stop})[0])||{};
-    h+='<div class="row" style="margin-top:8px"><span>'+esc(u.name)+(u.title?' <span class="mut">('+esc(u.title)+')</span>':"")+' <span class="mut">· '+RN[u.role]+(LINES[u.line]?" · "+esc(LINES[u.line].name):"")+(st.n?" · "+esc(st.n):"")+'</span></span>'+(canMng(u)?'<button class="btn s sm" onclick="resetPw(\''+u.uid+'\')">🔑</button> <button class="btn o sm" onclick="roleAsk(\''+u.uid+'\')">✏️ الدور</button> <button class="btn r sm" onclick="delUser(\''+u.uid+'\')">حذف</button>':"")+'</div>'});
+    h+='<div class="row" style="margin-top:8px"><span>'+esc(u.name)+(u.title?' <span class="mut">('+esc(u.title)+')</span>':"")+(u.role=="eng"?' <span class="mut">· '+kmOr(engKm(u))+'</span>':"")+' <span class="mut">· '+RN[u.role]+(LINES[u.line]?" · "+esc(LINES[u.line].name):"")+(st.n?" · "+esc(st.n):"")+'</span></span>'+(canMng(u)?'<button class="btn s sm" onclick="resetPw(\''+u.uid+'\')">🔑</button> <button class="btn o sm" onclick="roleAsk(\''+u.uid+'\')">✏️ الدور</button> <button class="btn r sm" onclick="delUser(\''+u.uid+'\')">حذف</button>':"")+'</div>'});
   return h}
 function usQ(v){USF.q=v;var b=$("usbox");if(b)b.innerHTML=usersRows()}
 function usSet(k,v){USF[k]=v;var b=$("usbox");if(b)b.innerHTML=usersRows()}
@@ -396,7 +375,6 @@ function usersV(){
   if(UF.role=="eng"||UF.role=="driver")h+='<select onchange="ufSet(\'line\',this.value)"><option value="">اختار الخط</option>'+ids.map(function(i){return'<option value="'+i+'"'+(UF.line==i?" selected":"")+'>'+esc(LINES[i].name)+'</option>'}).join("")+'</select>';
   if(UF.role=="eng"&&UF.line)h+='<div class="two"><select onchange="ufSet(\'stop\',this.value)"><option value="">اختار المحطة</option>'+stopsBase(UF.line).map(function(s){return'<option value="'+s.id+'"'+(UF.stop==s.id?" selected":"")+'>'+esc(s.n)+'</option>'}).join("")+'</select><input id="unstop" placeholder="أو اكتب اسم محطة جديدة"></div>';
   h+='<button class="btn g" onclick="addUser()">➕ إضافة</button></div>';
-  h+=bwV();
   h+='<div class="card"><b>🔎 المستخدمين</b><div style="height:8px"></div>'
     +'<input id="usq" placeholder="دوّر بالاسم أو رقم الموبايل" value="'+esc(USF.q)+'" oninput="usQ(this.value)">'
     +'<select id="usl" onchange="usSet(\'line\',this.value)"><option value="">كل الخطوط</option>'+ids.map(function(i){return'<option value="'+i+'"'+(USF.line==i?" selected":"")+'>'+esc(LINES[i].name)+'</option>'}).join("")+'</select>'
@@ -438,11 +416,11 @@ function rfSet(){if(document.activeElement)document.activeElement.blur();RF.from
 function showArr(l){RF.line=l;RF.from=RF.to=today();window._ll=0;LOGS=null;LOGR="";R="rep";draw()}
 function loadLogs(){rfDef();var ids=RF.line?[RF.line]:lids();
   Promise.all(ids.map(function(id){return db.collection("lines/"+id+"/log").where("day",">=",RF.from).where("day","<=",RF.to).get().then(function(s){return{id:id,rows:s.docs.map(function(d){return d.data()}).sort(function(a,b){return a.ts-b.ts})}})})).then(function(r){LOGR="";LOGS=r;draw()}).catch(function(e){LOGS=[];LOGR=(e&&(e.code||e.message))||"خطأ في القراءة";draw()})}
-function csv(){var r=[["الخط","التاريخ","الاتجاه","المحطة","وقت الوصول","وقت التحرك","الانتظار ثانية","المسموح ثانية","المؤكدين","الحاضرين","ملاحظة","اللي اتأخر","ركبوا","وصل الشركة","خرج من الشركة"]];
+function csv(){var r=[["الخط","التاريخ","الاتجاه","المحطة","المسافة للشركة كم","وقت الوصول","وقت التحرك","الانتظار ثانية","المسموح ثانية","المؤكدين","الحاضرين","ملاحظة","اللي اتأخر","ركبوا","وصل الشركة","خرج من الشركة"]];
   (LOGS||[]).forEach(function(x){var cm={};
     x.rows.forEach(function(l){if(!l.co)return;var k=(l.day||"")+"|"+(l.dir||"go");cm[k]=cm[k]||{};if(l.s=="وصل الشركة")cm[k].in=l.arr||l.t||"";else cm[k].out=l.arr||l.t||""});
     x.rows.forEach(function(l){if(l.co)return;var c=cm[(l.day||"")+"|"+(l.dir||"go")]||{};
-      r.push([(LINES[x.id]||{}).name,l.day,l.dir=="back"?"عودة":"ذهاب",l.s,l.arr||"",l.t,l.w,l.a,l.c,l.p,l.sk?"تخطي":"",(l.late||[]).join(" - "),l.sk?"":(l.b||0),c.in||"",c.out||""])})});
+      r.push([(LINES[x.id]||{}).name,l.day,l.dir=="back"?"عودة":"ذهاب",l.s,(l.km==null?"":l.km),l.arr||"",l.t,l.w,l.a,l.c,l.p,l.sk?"تخطي":"",(l.late||[]).join(" - "),l.sk?"":(l.b||0),c.in||"",c.out||""])})});
   return"\ufeff"+r.map(function(a){return a.map(function(c){return'"'+String(c==null?"":c).replace(/"/g,'""')+'"'}).join(",")}).join("\n")}
 function dlcsv(){var b=new Blob([csv()],{type:"text/csv;charset=utf-8"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="arrivals-"+RF.from+"_"+RF.to+".csv";document.body.appendChild(a);a.click();a.remove()}
 function repV(){rfDef();
@@ -453,10 +431,10 @@ function repV(){rfDef();
     x.rows.forEach(function(l){if(l.co){if(l.s=="وصل الشركة")cin=l.arr||l.t||"";else cout=l.arr||l.t||"";return}(l.late||[]).forEach(function(n){lt[n]=(lt[n]||0)+1})});
     h+='<div class="card"><b>'+esc(LINES[x.id].name)+'</b><div class="mut">محطات اتزارت: '+done.length+' · وقت الانتظار الكلي: '+fmt(tot)+(mx?' · أطول محطة: '+esc(mx.s)+' ('+fmt(mx.w)+')':'')+' · زادت عن المسموح: '+ov+'</div>'+
       '<div class="mut">🏢 '+(cin?"وصل الشركة الساعة "+esc(cin):"وصل الشركة: مش متسجل")+(cout?" · خرج من الشركة الساعة "+esc(cout):"")+'</div>'+
-      '<div class="mut">اللي اتأخر في التأكيد: '+(Object.keys(lt).map(function(k){return esc(k)+" ("+lt[k]+")"}).join("، ")||"—")+'</div><div class="sc"><table><tr><th>اليوم</th><th>الاتجاه</th><th>المحطة</th><th>وصل</th><th>تحرك</th><th>انتظار</th><th>مسموح</th><th>أكدوا</th><th>ركبوا</th></tr>'+
+      '<div class="mut">اللي اتأخر في التأكيد: '+(Object.keys(lt).map(function(k){return esc(k)+" ("+lt[k]+")"}).join("، ")||"—")+'</div><div class="sc"><table><tr><th>اليوم</th><th>الاتجاه</th><th>المحطة</th><th>كم</th><th>وصل</th><th>تحرك</th><th>انتظار</th><th>مسموح</th><th>أكدوا</th><th>ركبوا</th></tr>'+
       x.rows.map(function(l){
-        if(l.co)return'<tr><td>'+esc(l.day||"")+'</td><td>'+(l.dir=="back"?"عودة":"ذهاب")+'</td><td><b>🏢 '+esc(l.s)+'</b></td><td>'+esc(l.arr||"")+'</td><td>'+(l.manual?"يدوي":"تلقائي")+'</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>';
-        return'<tr><td>'+esc(l.day||"")+'</td><td>'+(l.dir=="back"?"عودة":"ذهاب")+'</td><td>'+esc(l.s)+'</td><td>'+(l.sk?"تخطي":esc(l.arr||"—"))+'</td><td>'+(l.sk?"—":esc(l.t))+'</td><td>'+(l.sk?"—":fmt(l.w))+'</td><td>'+(l.sk?"—":fmt(l.a))+'</td><td>'+(l.sk?"—":l.c+"/"+l.p)+'</td><td>'+(l.sk?"—":(l.b||0))+'</td></tr>'}).join("")+'</table></div></div>'});
+        if(l.co)return'<tr><td>'+esc(l.day||"")+'</td><td>'+(l.dir=="back"?"عودة":"ذهاب")+'</td><td><b>🏢 '+esc(l.s)+'</b></td><td>—</td><td>'+esc(l.arr||"")+'</td><td>'+(l.manual?"يدوي":"تلقائي")+'</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>';
+        return'<tr><td>'+esc(l.day||"")+'</td><td>'+(l.dir=="back"?"عودة":"ذهاب")+'</td><td>'+esc(l.s)+'</td><td>'+(l.km==null?"—":l.km+" كم")+'</td><td>'+(l.sk?"تخطي":esc(l.arr||"—"))+'</td><td>'+(l.sk?"—":esc(l.t))+'</td><td>'+(l.sk?"—":fmt(l.w))+'</td><td>'+(l.sk?"—":fmt(l.a))+'</td><td>'+(l.sk?"—":l.c+"/"+l.p)+'</td><td>'+(l.sk?"—":(l.b||0))+'</td></tr>'}).join("")+'</table></div></div>'});
   if(LOGR)h+='<div class="card red"><b>مش قادر أقرأ سجلات الرحلات</b><div class="mut" style="margin-top:6px">السبب: '+esc(LOGR)+'</div><div class="mut">التقرير فاضي مش لأنه مفيش رحلات، لكن لأن قراءة السجلات اتلغت (صلاحيات Firestore).</div></div>';
   return any?h:(LOGR?h:h+'<div class="card mut">مفيش رحلات في الفترة دي.</div>')}
 function canMng(u){return u.uid!=ME.uid&&(ME.role=="admin"||(ME.role=="mgr"&&["eng","driver","sup"].indexOf(u.role)>=0))}
@@ -555,82 +533,6 @@ function setPwFor(u,pw,force){
     return db.doc("users/"+r.uid).set(d).then(function(){if(r.uid!=u.uid)return db.doc("users/"+u.uid).delete()}).then(function(){return r});
   });
 }
-function csvDl(name,head,rows){var t="\ufeff"+[head].concat(rows).map(function(a){return a.join(",")}).join("\n"),b=new Blob([t],{type:"text/csv;charset=utf-8"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove()}
-var BW={run:false,stop:false,rows:[],log:[],prog:"",ok:0,skip:0,fail:0,total:0};
-function bwlog(m){BW.log.push(m);var e=$("bwlog");if(e)e.textContent=BW.log.join("\n")}
-function bwprog(m){BW.prog=m;var e=$("bwprog");if(e)e.textContent=m}
-function bwCand(){var seen={},out=[];(USERS||[]).forEach(function(u){if(!u.uid||u.uid==ME.uid)return;if(!u.username)return;var k=uname(u.username);if(!k||k.indexOf("@")>=0)return;if(seen[k])return;seen[k]=1;out.push(Object.assign({},u,{username:k}))});return out}
-function bwV(){var n=bwCand().length;
-  return'<div class="card"><b>🔐 كلمة سر للكل</b><div class="mut" style="margin:6px 0">طريقتين، اختار واحدة. الاتنين بيحطوا كلمة سر مؤقتة، وأول ما أي واحد يدخل التطبيق هيقف عنده عند شاشة تغيير كلمة السر ومش هيفتح له أي شاشة تانية لحد ما يحط كلمة بتاعته.</div>'
-  +'<div class="mut" style="margin:10px 0 4px"><b>١) كلمة سر واحدة</b> تكتبها انت وكل الناس تاخدها.</div>'
-  +'<div class="pw"><input id="bwp1" type="password" placeholder="كلمة السر الموحدة (8 حروف على الأقل)" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'
-  +'<div class="pw"><input id="bwp2" type="password" placeholder="اكتبها تاني" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'
-  +'<button class="btn g" onclick="bwGo()">🔐 كلمة سر واحدة للكل ('+n+')</button>'
-  +'<div class="mut" style="margin:12px 0 4px"><b>٢) آخر ٦ أرقام من رقم كل واحد</b> — كل واحد كلمة سره من موبايله، وأسهل في التوزيع. (Firebase بيرفض كلمة سر أقل من ٦ حروف، فـ٤ أرقام لوحدها مش بتنفع.)</div>'
-  +'<button class="btn o" onclick="bwGo4()">🔢 آخر ٦ أرقام من رقم كل واحد ('+n+')</button>'
-  +'<button class="btn s" onclick="bwStop()">وقف</button>'
-  +'<div class="mut" style="margin-top:8px">هيتغير '+n+' حساب. الحساب اللي إنت فاتح بيه مش هيتغير — غيّر كلمتك من «تغيير كلمة السر».</div>'
-  +'<div id="bwprog" class="mut" style="margin-top:8px;font-weight:700">'+esc(BW.prog)+'</div><div id="bwlog" class="mut" style="margin-top:4px;white-space:pre-wrap;max-height:220px;overflow:auto">'+esc(BW.log.join("\n"))+'</div>'+(BW.rows.length?'<button class="btn" onclick="bwDl()">⬇️ تنزيل ملف كلمات السر</button> <button class="btn" onclick="bwChk()">✅ اتأكد إن كلمات السر شغالة ('+BW.rows.length+')</button>':"")+'</div>'}
-function bwGo(){
-  if(BW.run)return;
-  var p1=$("bwp1").value,p2=$("bwp2").value;
-  if(!p1||p1.length<8){alert("كلمة السر لازم 8 حروف على الأقل");return}
-  if(p1!==p2){alert("الكلمتين مش زي بعض");return}
-  var L=bwCand();if(!L.length){alert("مفيش مستخدمين تغيّرلهم");return}
-  if(!confirm("هتتحط نفس كلمة السر ("+p1+") لـ "+L.length+" مستخدم.\n\nأي حد فاتح التطبيق دلوقتي هيتقفل ويدخل بالكلمة دي، وأول ما يدخل هيتطلب منه يغيّرها لكلمة بتاعته.\n\nتكمل؟"))return;
-  bwRun(function(){return p1},"كلمة سر واحدة");}
-function bwGo4(){
-  if(BW.run)return;
-  var L=bwCand();if(!L.length){alert("مفيش مستخدمين تغيّرلهم");return}
-  if(!confirm("هتتحط لكل واحد كلمة سر = آخر ٦ أرقام من رقم موبايله.\n\nمثال: 01000000001 ← 000001\n\nأي حد فاتح التطبيق دلوقتي هيتقفل، وأول ما يدخل هيتطلب منه يغيّرها لكلمة بتاعته.\n\nتكمل؟"))return;
-  bwRun(function(u){return String(u.username||"").replace(/\D/g,"").slice(-6)},"آخر ٦ أرقام من رقم كل واحد");}
-function bwRun(pwFn,label){
-  var L=bwCand();
-  BW.run=true;BW.stop=false;BW.rows=[];BW.log=[];BW.prog="";BW.ok=0;BW.skip=0;BW.fail=0;BW.total=L.length;
-  bwlog("بدأنا: "+L.length+" حساب — "+label);
-  var i=0;
-  function step(){
-    if(BW.stop){BW.run=false;bwprog("");bwlog("اتوقف عند "+i+" من "+L.length);draw();return}
-    if(i>=L.length){BW.run=false;bwprog("خلص "+L.length+" من "+L.length);bwlog("خلص: "+BW.ok+" اتغيرت، "+BW.fail+" فشل");draw();if(BW.rows.length)setTimeout(bwDl,600);return}
-    var u=L[i++];bwprog(i+" من "+L.length+" — "+u.name);
-    var pw=pwFn(u);
-    if(!pw||pw.length<6){BW.fail++;bwlog("✗ "+u.name+" — رقمه مفيهوش ٦ أرقام");return new Promise(function(r){setTimeout(r,60)}).then(step)}
-    return setPwFor(u,pw,true).then(function(r){
-      var em=vEm(uname(u.username),r.ver);BW.ok++;BW.rows.push([u.name,(LINES[u.line]&&LINES[u.line].name)||"",u.username,pw,em]);bwlog("✓ "+u.name+" → "+u.username+" · "+pw);
-      var dup=(USERS||[]).filter(function(x){return sameU(x.username,u.username)&&x.uid!=u.uid&&x.uid!=r.uid});
-      return Promise.all(dup.map(function(x){return db.doc("users/"+x.uid).delete()}));
-    }).catch(function(e){
-      var c=(e&&(e.code||e.message))||"";
-      if(c=="auth/too-many-requests"){BW.run=false;bwprog("");bwlog("Firebase وقف الطلبات مؤقتاً. استنى شوية واضغط الزرار تاني — اللي خلص هيتعمل له كلمة سر جديدة تانية، فخد آخر ملف بس.");draw();return}
-      if(c=="auth/max-versions"){BW.fail++;bwlog("✗ "+u.name+" — وصل لآخر نسخة، لازم تحذفه وتضيفه من جديد")}
-      else{BW.fail++;bwlog("✗ "+u.name+" ("+c+")")}
-    }).then(function(){if(!BW.run)return;return new Promise(function(res){setTimeout(res,200)}).then(step)})
-  }
-  step();
-}
-function bwStop(){if(BW.run){BW.stop=true;bwlog("هيقف بعد الحساب اللي شغال…")}}
-function bwDl(){csvDl("logins.csv",["الاسم","الخط","اسم المستخدم","كلمة السر"],BW.rows.map(function(r){return r.slice(0,4)}))}
-function bwChk(){
-  if(BW.run)return;
-  if(!BW.rows.length){alert("مفيش كلمات سر من آخر مرة");return}
-  if(!confirm("هجرّب الدخول بكل كلمة سر من آخر مرة وأتأكد إنها شغالة ("+BW.rows.length+" حساب). مش بيغيّر أي حاجة ومش بيأثر على جلستك. تكمل؟"))return;
-  BW.run=true;BW.stop=false;BW.ok=0;BW.fail=0;BW.total=BW.rows.length;BW.prog="";BW.log=[];
-  bwlog("بنتأكد من "+BW.rows.length+" كلمة سر…");
-  var i=0;
-  function step(){
-    if(BW.stop){BW.run=false;bwprog("");bwlog("اتوقف الفحص عند "+i+" من "+BW.rows.length);draw();return}
-    if(i>=BW.rows.length){BW.run=false;bwprog("خلص الفحص "+BW.rows.length+" من "+BW.rows.length);bwlog("الفحص: "+BW.ok+" شغالة، "+BW.fail+" مش شغالة");draw();return}
-    var r=BW.rows[i++],em=r[4]||vEm(uname(r[2]),1);bwprog(i+" من "+BW.rows.length+" — "+r[0]);
-    return sec().auth().signInWithEmailAndPassword(em,r[3]).then(function(){return secOut()}).then(function(){
-      BW.ok++;bwlog("✓ "+r[0]+" — "+"\u2066"+em+"\u2069");
-    }).catch(function(e){
-      var c=(e&&(e.code||e.message))||"";
-      if(c=="auth/too-many-requests"){BW.run=false;bwprog("");bwlog("Firebase وقف الطلبات مؤقتاً. استنى شوية وابدأ الفحص تاني.");draw();return}
-      BW.fail++;bwlog("✗ "+r[0]+" — "+"\u2066"+em+"\u2069"+" ("+c+")");
-    }).then(function(){if(!BW.run)return;return new Promise(function(res){setTimeout(res,150)}).then(step)});
-  }
-  step();
-}
 function impGo(){
   if(IMP.busy)return;var raw=$("imt").value.trim();if(!raw){alert("الصق البيانات الأول");return}
   var rows=raw.split(/\r?\n/).map(function(l){return l.split(/[,\t]/).map(function(x){return x.trim().replace(/^\ufeff/,"")})}).filter(function(r){return r.length>=4&&r[0]});
@@ -679,7 +581,7 @@ function draw(){
   if(ME.mustChange){$("tabs").innerHTML='<button onclick="logout()">🚪 خروج</button>';$("v").innerHTML=pwV(true);showMap(false);return}
   var v=R=="pw"?pwV():ME.role=="driver"?driverV():ME.role=="eng"?engV():R=="map"?mapV():R=="users"&&isM()?usersV():R=="lines"&&isM()?linesV():R=="rep"&&canRep()?repV():R=="imp"&&isM()?impV():monV();
   $("v").innerHTML=v;
-  if(ME.role=="eng")updMap(ME.line,ME.stop);else if(R=="map")updMap(SEL||lids()[0]);else showMap(false);
+  if(ME.role=="eng")updMap(ME.line);else if(R=="map")updMap(SEL||lids()[0]);else showMap(false);
   tick()}
 setInterval(function(){if(AS!="in")return;if(ME.role=="driver")tick();else if(R=="mon")draw()},1000);
 draw();
