@@ -33,6 +33,58 @@ a.btn{display:block;text-align:center;text-decoration:none}
 .pw{position:relative}
 .pw input{padding-left:44px}
 .pw .eye{position:absolute;left:2px;top:50%;transform:translateY(-50%);flex:none;width:auto;margin:0;padding:6px 9px;border:0;background:transparent;font-size:17px;line-height:1;border-radius:8px;cursor:pointer;color:var(--mut)}
+/* ===== شاشة الدخول (تصميم ١) ===== */
+body.lg-on{padding:0;background:#eef2f8}
+body.lg-on>h1{display:none}
+body.lg-on .tabs{display:none}
+.lg{--lg-bg:#eef2f8;--lg-card:#fff;--lg-tx:#0f172a;--lg-mut:#64748b;--lg-bd:#e2e8f0;--lg-ring:rgba(37,99,235,.18);
+background:var(--lg-bg);color:var(--lg-tx);min-height:100vh;display:flex;flex-direction:column;padding-bottom:max(16px,env(safe-area-inset-bottom))}
+.lg-hero{position:relative;overflow:hidden;padding:calc(26px + env(safe-area-inset-top)) 22px 56px;
+background:linear-gradient(158deg,#0b1220 0%,#12306b 58%,#1d4ed8 100%);color:#fff}
+.lg-hero:after{content:"";position:absolute;width:280px;height:280px;border-radius:50%;inset-inline-start:-90px;top:-120px;
+background:radial-gradient(circle,rgba(56,189,248,.30),transparent 65%)}
+.lg-in{position:relative;max-width:430px;margin:0 auto}
+.lg-brand{display:flex;align-items:center;gap:12px}
+.lg-mark{width:46px;height:46px;border-radius:15px;flex:none;background:rgba(255,255,255,.12);
+border:1px solid rgba(255,255,255,.22);display:grid;place-items:center}
+.lg-mark svg{width:26px;height:26px;display:block}
+.lg-brand b{display:block;font-size:19px;font-weight:700;line-height:1.2;letter-spacing:.2px}
+.lg-brand span{display:block;font-size:12.5px;color:rgba(255,255,255,.68);margin-top:3px}
+.lg-lead{margin:26px 0 4px;font-size:26px;font-weight:800;color:#fff;letter-spacing:.2px}
+.lg-sub{margin:0;font-size:13.5px;color:rgba(255,255,255,.72)}
+.lg-body{max-width:430px;margin:0 auto;width:100%;padding:0 16px;flex:1;display:flex;flex-direction:column}
+.lg-card{position:relative;z-index:1;background:var(--lg-card);border-radius:22px;padding:22px 18px 18px;margin-top:-32px;
+box-shadow:0 18px 44px rgba(15,23,42,.16);border:1px solid var(--lg-bd);border-color:color-mix(in srgb,var(--lg-bd) 70%,transparent)}
+.lg-lab{display:block;font-size:13px;font-weight:600;color:var(--lg-tx);margin:2px 2px 7px}
+.lg-field{position:relative;margin-bottom:14px}
+.lg-field input{width:100%;height:52px;border-radius:14px;border:1.5px solid var(--lg-bd);background:var(--lg-card);background:color-mix(in srgb,var(--lg-card) 88%,var(--lg-bg));
+color:var(--lg-tx);font-size:15.5px;padding-inline:46px 14px;outline:none;margin:0;transition:border-color .15s,box-shadow .15s,background .15s}
+.lg-field input::placeholder{color:var(--lg-mut);color:color-mix(in srgb,var(--lg-mut) 85%,transparent)}
+.lg-field input:focus{border-color:#2563eb;box-shadow:0 0 0 4px var(--lg-ring);background:var(--lg-card)}
+.lg-ico{position:absolute;inset-inline-start:14px;top:50%;transform:translateY(-50%);width:20px;height:20px;color:var(--lg-mut);pointer-events:none}
+.lg-ico svg{width:20px;height:20px;display:block}
+.lg-eye{position:absolute;inset-inline-end:8px;top:50%;transform:translateY(-50%);width:38px;height:38px;border:0;border-radius:11px;
+background:transparent;color:var(--lg-mut);display:grid;place-items:center;cursor:pointer;padding:0}
+.lg-eye svg{width:20px;height:20px}
+.lg-eye .off{display:none}
+.lg-eye.on{color:#2563eb}
+.lg-eye.on .on{display:none}
+.lg-eye.on .off{display:block}
+.lg-btn{width:100%;height:54px;border:0;border-radius:15px;color:#fff;font-size:16.5px;font-weight:700;letter-spacing:.2px;cursor:pointer;
+background:linear-gradient(180deg,#2563eb 0%,#1d4ed8 100%);box-shadow:0 10px 22px rgba(37,99,235,.32),inset 0 1px 0 rgba(255,255,255,.18);margin:4px 0 0}
+.lg-btn:active{transform:translateY(1px)}
+.lg-links{margin-top:16px;padding-top:14px;border-top:1px solid var(--lg-bd);display:flex;flex-direction:column;gap:9px;align-items:center;text-align:center}
+.lg-links a{color:#2563eb;font-size:13.5px;text-decoration:none;font-weight:600}
+.lg-links a.q{color:var(--lg-mut);font-weight:500;font-size:12.5px}
+.lg-trail{margin:auto 0 0;padding-top:18px;display:flex;justify-content:center;color:var(--lg-mut);opacity:.42}
+.lg-trail svg{width:120px;height:220px;display:block}
+@media (prefers-color-scheme:dark){.lg{--lg-bg:#0b0f17;--lg-card:#151a24;--lg-tx:#eef2f8;--lg-mut:#94a3b8;--lg-bd:#26303f;--lg-ring:rgba(59,130,246,.25)}
+body.lg-on{background:#0b0f17}
+.lg-hero{background:linear-gradient(158deg,#05080f 0%,#0d1e42 58%,#14357a 100%)}
+.lg-links a{color:#3b82f6}
+.lg-btn{background:linear-gradient(180deg,#3b82f6 0%,#2563eb 100%)}
+.lg-eye.on{color:#3b82f6}
+.lg-field input:focus{border-color:#3b82f6}}
 </style>
 </head>
 <body>
@@ -671,11 +723,36 @@ function tabs(){var n=Object.keys(LINES).filter(function(i){return alerts(i).len
   else t=[[ME.role,ME.role=="driver"?"🧑‍✈️ السائق":"👷 المهندس"]];
   t.push(["pw","🔑 كلمة السر"]);t.push(["out","🚪 خروج"]);
   $("tabs").innerHTML=t.map(function(x){return'<button class="'+(R==x[0]?"on":"")+'" onclick="'+(x[0]=="out"?"logout()":x[0]=="pw"?"R=&quot;pw&quot;;draw()":"R=&quot;"+x[0]+"&quot;;draw()")+'">'+x[1]+'</button>'}).join("")}
+
+/* ===== شاشة الدخول (تصميم ١) ===== */
+var LGBUS="<svg viewBox='0 0 24 24' fill='none'><rect x='3.1' y='4.3' width='17.8' height='13.4' rx='3.4' fill='#fbbf24'/><rect x='5.3' y='6.7' width='13.4' height='4.5' rx='1.5' fill='#12306b' opacity='.92'/><rect x='11' y='12.6' width='2.2' height='2.4' rx='.7' fill='#12306b' opacity='.45'/><circle cx='7.5' cy='15.6' r='1.45' fill='#0b1220'/><circle cx='16.5' cy='15.6' r='1.45' fill='#0b1220'/><circle cx='7.5' cy='15.6' r='.55' fill='#fbbf24'/><circle cx='16.5' cy='15.6' r='.55' fill='#fbbf24'/></svg>";
+var LGUSER="<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='8' r='3.6'/><path d='M4.8 20c.6-3.6 3.6-5.6 7.2-5.6s6.6 2 7.2 5.6'/></svg>";
+var LGLOCK="<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><rect x='4.6' y='10.4' width='14.8' height='9.4' rx='2.6'/><path d='M8.2 10.4V7.9a3.8 3.8 0 0 1 7.6 0v2.5'/></svg>";
+var LGEYE="<svg class='on' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M2.6 12S6 6.4 12 6.4 21.4 12 21.4 12 18 17.6 12 17.6 2.6 12 2.6 12Z'/><circle cx='12' cy='12' r='2.9'/></svg><svg class='off' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M3.5 3.5l17 17'/><path d='M9.9 5.1A9.6 9.6 0 0 1 12 4.9c6 0 9.4 5.6 9.4 5.6a17 17 0 0 1-2.6 3.3M6.4 7.4A16.7 16.7 0 0 0 2.6 10.5S6 16.1 12 16.1c1.4 0 2.6-.3 3.7-.8'/><path d='M9.9 9.9a3 3 0 0 0 4.2 4.2'/></svg>";
+var LGTRAIL="<svg viewBox='0 0 120 190' fill='none'><path d='M60 4 C60 50 30 60 30 95 C30 130 90 140 90 186' stroke='currentColor' stroke-width='2' stroke-dasharray='6 8' stroke-linecap='round' opacity='.45'/><circle cx='60' cy='4' r='5' fill='currentColor' opacity='.7'/><circle cx='30' cy='95' r='5' fill='currentColor' opacity='.7'/><circle cx='90' cy='186' r='5' fill='currentColor' opacity='.7'/></svg>";
+function lgeye(b){var i=b&&b.parentNode?b.parentNode.querySelector("input"):null;if(!i)return;var sh=i.type=="password";i.type=sh?"text":"password";if(sh)b.classList.add("on");else b.classList.remove("on");b.setAttribute("aria-label",sh?"إخفاء كلمة السر":"إظهار كلمة السر")}
+function lgV(){
+  return '<div class="lg">'
+   +'<div class="lg-hero"><div class="lg-in">'
+   +'<div class="lg-brand"><div class="lg-mark">'+LGBUS+'</div><div><b>ERC Transportation</b><span>خطوط باصات الشركة</span></div></div>'
+   +'<h2 class="lg-lead">تسجيل الدخول</h2><p class="lg-sub">ادخل باسم المستخدم وكلمة السر</p>'
+   +'</div></div>'
+   +'<div class="lg-body"><div class="lg-card">'
+   +'<label class="lg-lab" for="lu">اسم المستخدم</label>'
+   +'<div class="lg-field"><input id="lu" placeholder="01xxxxxxxxx" autocomplete="username"><span class="lg-ico">'+LGUSER+'</span></div>'
+   +'<label class="lg-lab" for="lp">كلمة السر</label>'
+   +'<div class="lg-field"><input id="lp" type="password" placeholder="••••••••" autocomplete="current-password"><span class="lg-ico">'+LGLOCK+'</span><button type="button" class="lg-eye" onclick="lgeye(this)" aria-label="إظهار كلمة السر">'+LGEYE+'</button></div>'
+   +(LE?'<div class="al">'+LE+'</div>':'')
+   +'<button class="lg-btn" onclick="doLogin()">دخول</button>'
+   +'<div class="lg-links"><a href="#" onclick="forgot();return false">نسيت كلمة السر؟</a><a class="q" href="#" onclick="SETUP=true;LE=\'\';draw();return false">أول مرة؟ إنشاء حساب System Admin</a></div>'
+   +'</div><div class="lg-trail">'+LGTRAIL+'</div></div></div>'}
+
 function draw(){
+  document.body.classList.remove("lg-on");
   if(AS=="load"){$("tabs").innerHTML="";$("v").innerHTML='<div class="card mut">جاري التحميل...</div>';showMap(false);return}
   if(AS=="out"){$("tabs").innerHTML="";showMap(false);$("who").textContent="";
     if(SETUP)$("v").innerHTML='<div class="card"><b>إنشاء حساب System Admin</b><div class="mut">ده بيتعمل مرة واحدة بس. اعمله فوراً بنفسك.</div><div style="height:8px"></div><input id="bn" value="System Admin" placeholder="الاسم"><input id="bu" value="sysadmin" placeholder="اسم المستخدم"><div class="pw"><input id="bp" type="password" placeholder="كلمة السر (8 حروف على الأقل)"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'+(LE?'<div class="al">'+LE+'</div>':"")+'<button class="btn g" onclick="doBoot()">إنشاء</button><button class="btn s" onclick="SETUP=false;LE=\'\';draw()">رجوع</button></div>';
-    else $("v").innerHTML='<div class="card"><b>تسجيل الدخول</b><div style="height:8px"></div><input id="lu" placeholder="اسم المستخدم" autocomplete="username"><div class="pw"><input id="lp" type="password" placeholder="كلمة السر" autocomplete="current-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'+(LE?'<div class="al">'+LE+'</div>':"")+'<button class="btn" onclick="doLogin()">دخول</button><div class="mut" style="margin-top:12px"><a href="#" onclick="forgot();return false">نسيت كلمة السر؟</a> · <a href="#" onclick="SETUP=true;LE=\'\';draw();return false">أول مرة؟ إنشاء حساب System Admin</a></div></div>';return}
+    else {document.body.classList.add("lg-on");$("v").innerHTML=lgV();return}}
   if(AS=="noprof"){$("tabs").innerHTML="";showMap(false);$("v").innerHTML='<div class="card"><b>حسابك مش متفعّل</b><div class="mut" style="margin:8px 0">السبب: '+esc(DBG.w||"")+'</div><div class="mut">الإيميل: <span dir="ltr">'+esc(DBG.e||"")+'</span></div><div class="mut">الـUID بتاع الحساب ده (لازم يبقى هو نفس اسم المستند في users):</div><div dir="ltr" style="word-break:break-all;font-weight:700;margin:6px 0">'+esc(DBG.u||"")+'</div><button class="btn" onclick="cpUid()">نسخ الـUID</button><button class="btn s" onclick="logout()">خروج</button></div>';return}
   var a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&$("v").contains(a))return;
   $("who").textContent="· "+ME.name;tabs();
