@@ -350,7 +350,7 @@ function updMap(l,hi){
   if(pts.length>1)L.polyline(pts,{color:"#94a3b8"}).addTo(MAP.LG);
   if(t.gps&&t.ts&&Date.now()-t.ts<120000){var bp=[t.gps.lat,t.gps.lng];L.marker(bp,{icon:L.divIcon({html:"<div style='font-size:28px'>🚌</div>",className:"",iconSize:[30,30],iconAnchor:[15,15]})}).addTo(MAP.LG);pts.push(bp)}
   if(MAP._l!=l&&pts.length){MAP._l=l;MAP.fitBounds(pts,{padding:[30,30],maxZoom:16})}}
-function mapV(){return lineSel("setSel")+'<div class="mut">المحطات بتظهر على الخريطة بعد ما السائق يحفظ موقعها. الباص بيظهر لما GPS السائق يشتغل.</div>'}
+function mapV(){return lineSel("setSel")+'<div class="mut">المحطات بتظهر على الخريطة بعد ما السائق يحفظ موقعها. الباص بيظهر لما GPS السائق يشتغل.</div><a class="btn s" href="index-map.html">🗺️ افتح الخريطة في صفحة لوحدها</a>'}
 /* ---------- إدارة المستخدمين والخطوط (مدير) ---------- */
 function ufSet(k,v){UF[k]=v;if(k=="line")UF.stop="";draw()}
 function ensureStop(l,nm){var S=stopsBase(l)||[],f=S.filter(function(s){return String(s.n||"").trim()===nm})[0];
