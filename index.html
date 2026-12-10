@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>ERC Transportation</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--tx:#1a1d21;--mut:#6b7280;--bd:#e2e5ea;--ok:#16a34a;--warn:#d97706;--bad:#dc2626;--pri:#2563eb}
+@media (prefers-color-scheme:dark){:root{--bg:#111317;--card:#1b1e24;--tx:#eef0f3;--mut:#9aa1ad;--bd:#2c3038;--pri:#60a5fa;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;max-width:560px;margin-inline:auto;padding:12px;padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(12px,env(safe-area-inset-bottom))}
+h1{font-size:18px;margin:4px 0 10px}
+.tabs{display:flex;gap:5px;margin-bottom:10px;flex-wrap:wrap}
+.tabs button{flex:1 1 28%;padding:9px 2px;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;font-size:13px}
+.tabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:10px}
+.card.red{border-color:var(--bad);border-width:2px}
+.mut{color:var(--mut);font-size:13px}
+select,input,textarea{width:100%;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font-size:15px;margin-bottom:10px}
+.btn{width:100%;padding:13px;border:0;border-radius:12px;font-size:15px;font-weight:600;color:#fff;background:var(--pri);margin-top:8px;cursor:pointer}
+.btn.g{background:var(--ok)}.btn.o{background:var(--warn)}.btn.r{background:var(--bad)}.btn.s{background:var(--mut)}.btn.sm{width:auto;margin:0;padding:6px 12px;font-size:13px;white-space:nowrap}
+.sos{display:flex;gap:6px}.sos .btn{font-size:13px;padding:10px 2px}
+.two{display:flex;gap:8px}.two>*{flex:1;min-width:0}
+.big{font-size:44px;font-weight:700;text-align:center;margin:6px 0}
+.bar{height:8px;border-radius:6px;background:var(--bd);overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:var(--pri)}
+.pill{display:inline-block;padding:3px 10px;border-radius:20px;font-size:12px;color:#fff}
+.alert{background:var(--warn);color:#fff;border-radius:12px;padding:12px;text-align:center;font-weight:600;margin-bottom:8px}.alert.red{background:var(--bad)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.al{color:var(--bad);font-size:13px;margin-top:4px}
+table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:4px;border-bottom:1px solid var(--bd);text-align:start}
+.sc{overflow-x:auto}
+a.btn{display:block;text-align:center;text-decoration:none}
+.pw{position:relative}
+.pw input{padding-left:44px}
+.pw .eye{position:absolute;left:2px;top:50%;transform:translateY(-50%);flex:none;width:auto;margin:0;padding:6px 9px;border:0;background:transparent;font-size:17px;line-height:1;border-radius:8px;cursor:pointer;color:var(--mut)}
+</style>
+</head>
+<body>
+<h1>🚌 ERC Transportation <span class="mut" id="who"></span></h1>
+<div class="tabs" id="tabs"></div>
+<div id="v"></div>
+<div id="mapbox" style="display:none"><div id="map" style="height:340px;border-radius:14px;border:1px solid var(--bd)"></div></div>
+<script>
+(function(){
+var B="https://www.gstatic.com/firebasejs/10.12.2/",F=["firebase-app-compat.js","firebase-auth-compat.js","firebase-firestore-compat.js"],i=0,done=false,v=document.getElementById("v");
+v.innerHTML='<div class="card mut">جاري تحميل التطبيق...</div>';
+function fail(m){if(done)return;done=true;v.innerHTML='<div class="card"><b>تعذر تحميل التطبيق</b><div class="mut" style="margin:8px 0">'+m+'</div><button class="btn" onclick="location.reload()">إعادة المحاولة</button></div>'}
+var t=setTimeout(function(){fail("التحميل أخد وقت طويل. غالباً شبكتك بتحجب مواقع جوجل (gstatic.com). جرّب شبكة تانية أو VPN.")},20000);
+function next(){
+  if(i>=F.length){if(done)return;done=true;clearTimeout(t);var m=document.createElement("script");m.text=document.getElementById("mainsrc").textContent;document.body.appendChild(m);return}
+  var s=document.createElement("script");s.src=B+F[i++];s.onload=next;s.onerror=function(){fail("فشل تحميل "+s.src+" . شبكتك بتحجب مواقع جوجل. جرّب شبكة تانية أو VPN.")};document.head.appendChild(s)}
+next();
+})();
+</script>
+<script type="text/plain" id="mainsrc">
+/* ===== إعدادات Firebase: لو الدخول فشل بسبب api-key، الصق الـ config الحقيقي هنا ===== */
+var CFG={apiKey:"AIzaSyC5BqSWH0HB2nt_qHjp_0TARR8OopJYKJE",authDomain:"bus-lines-bf737.firebaseapp.com",projectId:"bus-lines-bf737",storageBucket:"bus-lines-bf737.firebasestorage.app",messagingSenderId:"975370218262",appId:"1:975370218262:web:8fed75567cd36943f9fe37"};
+firebase.initializeApp(CFG);
+var auth=firebase.auth(),db=firebase.firestore();
+var BUDGET=300,MINW=60;
+var $=function(i){return document.getElementById(i)};
+function eye(b){var e=b&&b.parentNode?b.parentNode.querySelector("input"):null;if(!e)return;var show=e.type=="password";e.type=show?"text":"password";b.textContent=show?"\ud83d\ude48":"\ud83d\udc41";b.title=show?"إخفاء":"إظهار"}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function uname(x){
+  var s=String(x==null?"":x).trim().toLowerCase();
+  if(s.indexOf("@")>0)return s;
+  if(!s)return s;
+  if(!/^[\d\s+()\-]+$/.test(s))return s;      // letters mixed in: leave it exactly as typed
+  var d=s.replace(/\D/g,"");
+  if(!d)return s;
+  if(d.length==12&&d.slice(0,2)=="20")d="0"+d.slice(2);   // +20 101 468 6929 -> 01014686929
+  else if(d.length==10&&d.charAt(0)=="1")d="0"+d;         // sheet lost the leading zero
+  return d;
+}
+function altU(x){var c=uname(x);return(c.length==11&&c.slice(0,2)=="01")?c.slice(1):""}
+function sameU(a,b){return uname(a)==uname(b)}
+function u2e(u){var x=uname(u);return x.indexOf("@")>0?x:x+"@bus.local"}
+function isM(){return !!ME&&(ME.role==="mgr"||ME.role==="admin")}
+function canRep(){return isM()||!!(ME&&ME.role==="sup")}   /* التقرير: المدير والسوبرفايزر */
+function weakPw(p){return String(p==null?"":p).trim()==="11111111"}
+function weakOn(){try{return localStorage.getItem("pwWeak")==="1"}catch(e){return false}}
+function setWeak(v){try{localStorage.setItem("pwWeak",v?"1":"0")}catch(e){}}
+function weakOnly(){return weakOn()&&!MCS}
+function sec(){return firebase.apps.filter(function(a){return a.name=="sec"})[0]||firebase.initializeApp(CFG,"sec")}
+function tryLogin(u,p){var b=u.trim().toLowerCase().replace(/\s+/g,"");if(b.indexOf("@")>0)return auth.signInWithEmailAndPassword(b,p);
+  var bs=[uname(b)],a2=altU(b);if(a2&&a2!=bs[0])bs.push(a2);
+  var L=[],i;bs.forEach(function(x){L.push(x+"@bus.local");for(i=2;i<=6;i++)L.push(x+".v"+i+"@bus.local")});
+  var k=0;
+  function nx(){return auth.signInWithEmailAndPassword(L[k],p).catch(function(e){var c=e.code;if(k<L.length-1&&(c=="auth/wrong-password"||c=="auth/invalid-credential"||c=="auth/user-not-found")){k++;return nx()}throw e})}
+  return nx()}
+function today(){return new Date().toISOString().slice(0,10)}
+function hm(){return new Date().toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"})}
+function fmt(s){var n=Math.abs(s);return(s<0?"-":"")+Math.floor(n/60)+":"+("0"+(n%60)).slice(-2)}
+function sid(){return"s"+Math.random().toString(36).slice(2,8)}
+var DBG={},ME=null,AS="load",LE="",SETUP=false,BOOT=false,LINES={},TRIPS={},ENGU=[],ENGST={},USERS=[],R="",SEL="",UF={role:"eng",line:"",stop:""},LOGS=null,LOGR="",MCS=false,UN=[],PWMSG="",MAP=null,NOTI="",RST="",TRD=false,END=false,EC=0,G={on:false,lat:null,lng:null,acc:0,spd:0,err:"",wid:null,last:0,lock:0,inCo:false};
+var SEED={faisal:["فيصل",["أول الطالبية","العشرين","أول فيصل","الدقي","شارع المساحة"]],maadi:["المعادي",[]],tagamoa:["التجمع",[]],shorouk1:["الشروق 1",[]],shorouk2:["الشروق 2",[]],madinaty:["مدينتي",[]],capital:["العاصمة",[]],oct:["حدائق أكتوبر",[]],ahram:["حدائق الأهرام",[]],haram:["الهرم",[]]};
+/* ---------- بيانات مساعدة ---------- */
+function T(l){return TRIPS[l]||{idx:0,phase:"idle",used:0,t0:0,allow:0,sos:null,day:"",lateNow:[],dir:"go",coIn:"",coOut:""}}
+function stopsBase(l){return(LINES[l]&&LINES[l].stops)||[]}
+function stopsOf(l,d){var b=stopsBase(l);d=d||T(l).dir;return d=="back"?b.slice().reverse():b}
+function lids(){return Object.keys(LINES).sort(function(a,b){return LINES[a].name<LINES[b].name?-1:1})}
+function engAt(id){return ENGU.filter(function(u){return u.stop==id})}
+function ENGd(u){var e=ENGST[u.uid];return e&&e.day==today()?e:{}}
+function absent(u){return!!ENGd(u).abs}function confd(u){return!!ENGd(u).conf}function boardd(u){return!!ENGd(u).board}
+function pres(id){return engAt(id).filter(function(u){return!absent(u)}).length}
+function rem(t){return Math.max(0,BUDGET-t.used)}
+function allowFor(l,t){var S=stopsOf(l),P=0,i;for(i=t.idx;i<S.length;i++)P+=pres(S[i].id);return P?Math.max(MINW,Math.floor(rem(t)*pres(S[t.idx].id)/P)):0}
+function usedNow(t){return t.used+(t.phase=="waiting"?Math.max(0,Math.round((Date.now()-t.t0)/1000)):0)}
+function setTrip(l,o){o.ts=Date.now();return db.doc("trips/"+l).set(o,{merge:true})}
+function logAdd(l,o){return db.collection("lines/"+l+"/log").add(Object.assign({t:hm(),day:today(),ts:Date.now()},o))}
+function nextIdx(l,i,d){var S=stopsOf(l,d);if(!END||!ENGU.length)return Math.min(i,S.length);while(i<S.length&&pres(S[i].id)==0){logAdd(l,{s:S[i].n,km:kmNum(l,S[i]),w:0,a:0,c:0,b:0,p:0,sk:1,late:[],arr:"",dir:d||T(l).dir||"go"});i++}return i}
+function alerts(l){var t=T(l),a=[],u=usedNow(t);
+  if(t.sos)a.push("🚨 "+esc(t.sos.k)+" ("+esc(t.sos.t)+")");
+  if(t.day==today()&&t.phase!="idle"&&t.phase!="done"&&(!t.gps||!t.ts||Date.now()-t.ts>180000))a.push("📡 GPS السواق واقف أو مفيش إشارة");
+  if(u>BUDGET)a.push("⏱️ تجاوز "+fmt(u-BUDGET));
+  if(t.phase=="waiting"&&Math.round((Date.now()-t.t0)/1000)>t.allow)a.push("⏳ الانتظار زاد عن المسموح");
+  if(t.phase=="near"){var s=stopsOf(l)[t.idx],n=s?engAt(s.id).filter(function(x){return!absent(x)&&!confd(x)}).length:0;if(n)a.push("👷 "+n+" مهندس لسه ما أكدوش")}
+  return a}
+
+/* ---------- الشركة والاعتماد والاتجاه ---------- */
+function coOf(l){var L=LINES[l];return(L&&L.company&&L.company.lat!=null&&L.company.lng!=null)?L.company:null}
+function coRad(l){var c=coOf(l);return(c&&c.r)?c.r:100}
+function kmTxt(m){return(m/1000).toFixed(1)+" كم"}
+function stopKm(l,s){var co=coOf(l);if(!co||s.lat==null||s.lng==null)return null;return dist(co,s)}
+function engKm(u){var l=u&&u.line;if(!l||!LINES[l])return null;var s=stopsBase(l).filter(function(x){return x.id==u.stop})[0];return s?stopKm(l,s):null}
+function kmOr(v){return v==null?"—":kmTxt(v)}
+function kmNum(l,s){var d=stopKm(l,s);return d==null?null:Math.round(d/100)/10}
+function noLocLines(){var out=[];lids().forEach(function(l){var n=stopsBase(l).filter(function(s){return s.lat==null}).length;if(n)out.push({l:l,n:n,nm:(LINES[l]||{}).name||l})});return out}
+function sortStopsByCo(l){
+  var S=stopsBase(l).slice();
+  if(!S.length){alert("الخط ده مفيهوش محطات");return}
+  var co=coOf(l);
+  if(!co){alert("موقع الشركة لسه ما اتحددش. حدده من الكارت اللي فوق الأول، وبعدين ارجع رتّب.");return}
+  var wl=S.filter(function(s){return s.lat!=null&&s.lng!=null}),nl=S.filter(function(s){return !(s.lat!=null&&s.lng!=null)});
+  if(wl.length<2){alert("محتاج محطتين على الأقل ليهم موقع عشان الترتيب يبقى مفيد. اللي ليهم موقع: "+wl.length);return}
+  wl.sort(function(a,b){return dist(co,b)-dist(co,a)});
+  var out=wl.concat(nl),first=out[0],last=out[wl.length-1],t=T(l),live=(t.day==today()&&t.phase!="idle"&&t.phase!="done");
+  var msg="ترتيب محطات «"+((LINES[l]||{}).name||"")+"»: الأبعد عن الشركة الأول والأقرب الآخر.\n\n"
+    +"هيبدأ بـ: "+first.n+" ("+kmTxt(dist(co,first))+") ويخلص بـ: "+last.n+" ("+kmTxt(dist(co,last))+")."
+    +(nl.length?"\n\n"+nl.length+" محطة من غير موقع هتتحط في الآخر.":"")
+    +(live?"\n\n⚠ الرحلة شغالة دلوقتي — الترتيب هيتغيّر تحت السواق. الأفضل تعملها قبل ما يبدأ أو بعد ما يخلص.":"")
+    +"\n\nتكمل؟";
+  if(!confirm(msg))return;
+  db.doc("lines/"+l).update({stops:out});
+}
+function retH(l){var L=LINES[l]||{},h=L.retH;if(h===null||h===undefined||h==="")return 16;h=Number(h);return(isFinite(h)&&h>=0&&h<=23)?h:16}
+function defDir(l){return(new Date().getHours()>=retH(l))?"back":"go"}
+function logCo(l,kind,manual){var t=T(l),key=kind=="in"?"coIn":"coOut";
+  if(t[key])return t[key];
+  var now=hm(),nm=kind=="in"?"وصل الشركة":"خرج من الشركة",o={};
+  logAdd(l,{co:1,s:nm,arr:now,t:now,dir:t.dir||"go",manual:manual?1:0});
+  o[key]=now;setTrip(l,o);return now}
+function coTap(l){var t=T(l),k=(t.dir||"go")=="back"?"out":"in",nm=k=="in"?"وصل الشركة":"خرج من الشركة",old=t[k=="in"?"coIn":"coOut"];
+  if(old){alert("اتسجل قبل كده النهاردة: "+nm+" الساعة "+old);return}
+  if(!confirm("تسجيل «"+nm+"» دلوقتي؟"))return;
+  var v=logCo(l,k,1);if(v)alert("اتسجل: "+nm+" الساعة "+v)}
+function mgtxt(){if(G.err)return G.err;if(!G.on)return"GPS مقفول (مش لازم لو هتكتب الإحداثيات بإيدك)";if(G.lat==null)return"بدوّر على الإشارة...";return"موقعك دلوقتي: "+G.lat.toFixed(6)+" , "+G.lng.toFixed(6)+" (±"+Math.round(G.acc)+" م)"}
+function useMyLoc(){if(G.lat==null){alert("GPS لسه ما جابش موقع. شغّله واستنى ثانية.");return}$("cla").value=G.lat.toFixed(6);$("cln").value=G.lng.toFixed(6)}
+function setCo(){var la=parseFloat($("cla").value),ln=parseFloat($("cln").value),r=parseInt($("clr").value,10),ids=lids();
+  if(!isFinite(la)||!isFinite(ln)||la<-90||la>90||ln<-180||ln>180){alert("إحداثيات غلط: خط العرض من -90 لـ 90، وخط الطول من -180 لـ 180");return}
+  if(!isFinite(r)||r<50||r>3000){alert("النطاق لازم يكون بين 50 و 3000 متر");return}
+  if(!ids.length){alert("مفيش خطوط لسه");return}
+  if(!confirm("هيتحدد موقع الشركة لـ "+ids.length+" خط بنطاق "+r+" م. تكمل؟"))return;
+  var b=db.batch();ids.forEach(function(i){b.update(db.doc("lines/"+i),{company:{lat:la,lng:ln,r:r}})});
+  b.commit().then(function(){alert("اتحفظ موقع الشركة لكل الخطوط")}).catch(function(e){alert("فشل الحفظ: "+(e.code||e.message))})}
+function setRet(){var v=parseInt($("rh").value,10);if(!isFinite(v)||v<0||v>23){alert("اكتب ساعة من 0 لـ 23");return}
+  db.doc("lines/"+SEL).update({retH:v}).then(function(){alert("اتحفظ")}).catch(function(e){alert("فشل: "+(e.code||e.message))})}
+function setRetAll(){var v=parseInt($("rh").value,10),ids=lids();
+  if(!isFinite(v)||v<0||v>23){alert("اكتب ساعة من 0 لـ 23");return}
+  if(!ids.length){alert("مفيش خطوط لسه");return}
+  if(!confirm("هتتحفظ ساعة بداية العودة ("+v+":00) لكل الخطوط ("+ids.length+" خط). تكمل؟"))return;
+  var b=db.batch();ids.forEach(function(i){b.update(db.doc("lines/"+i),{retH:v})});
+  b.commit().then(function(){alert("اتحفظت لكل الخطوط: العودة تبدأ "+v+":00")}).catch(function(e){alert("فشل: "+(e.code||e.message))})}
+function apStop(i,v){var S=stopsBase(SEL).map(function(s){return Object.assign({},s)});if(!S[i])return;
+  if(v&&S[i].lat==null){alert("المحطة دي ملهاش موقع محفوظ. السواق لازم يقف عندها ويحفظ موقعه الأول.");return}
+  S[i].ap=!!v;db.doc("lines/"+SEL).update({stops:S}).catch(function(e){alert("فشل: "+(e.code||e.message))})}
+function apAll(){var n=0,S=stopsBase(SEL).map(function(x){var o=Object.assign({},x);if(o.lat!=null&&!o.ap){o.ap=true;n++}return o});
+  if(!n){alert("مفيش محطات مستنية اعتماد");return}
+  if(!confirm("اعتماد "+n+" محطة؟"))return;
+  db.doc("lines/"+SEL).update({stops:S}).then(function(){alert("اتعمدت "+n+" محطة")}).catch(function(e){alert("فشل: "+(e.code||e.message))})}
+function coCard(l,t){
+  var co=coOf(l),k=(t.dir||"go")=="back"?"out":"in",done=t[k=="in"?"coIn":"coOut"],h='<div class="card"><b>🏢 الشركة</b>';
+  h+='<div class="mut">'+(co?((t.dir||"go")=="back"?"لما الباص يخرج من نطاق الشركة هيتسجل «خرج من الشركة» تلقائي.":"لما الباص يدخل نطاق الشركة هيتسجل «وصل الشركة» تلقائي في التقرير."):"موقع الشركة لسه ما اتحددش من المدير، فاستخدم الزرار ده لما توصل.")+'</div>';
+  h+=done?'<div style="margin-top:6px;font-weight:700">✅ اتسجل النهاردة الساعة '+esc(done)+'</div>':'<button class="btn g" onclick="act(\'co\')">📍 '+(k=="in"?"وصلت الموقع":"خرجت من الشركة")+'</button>';
+  return h+'</div>'}
+function gpsCard(l,s){
+  return '<div class="card" style="margin-top:10px"><b>📡 GPS</b><div class="mut" id="gp">'+gtxt()+'</div>'+
+    (G.on?'<button class="btn s" onclick="gpsOff()">إيقاف GPS</button>':'<button class="btn" onclick="gpsOn()">📡 شغّل GPS</button>')+
+    (G.on&&G.lat!=null&&s?'<button class="btn o" onclick="saveStop()">📍 احفظ موقعي كمحطة '+esc(s.n)+'</button>':'')+
+    '<div class="mut">التتبع بيشتغل والتطبيق مفتوح والشاشة منورة.</div></div>'}
+function sosCard(){
+  return '<div class="mut" style="margin-top:6px">بلاغ طوارئ للمدير:</div><div class="sos"><button class="btn r" onclick="act(\'sos\',\'عطل\')">🔧 عطل</button><button class="btn r" onclick="act(\'sos\',\'زحمة\')">🚦 زحمة</button><button class="btn r" onclick="act(\'sos\',\'حادث\')">🚨 حادث</button></div>'}
+/* ---------- الدخول ---------- */
+function doLogin(){var u=$("lu").value,p=$("lp").value;if(!u||!p)return;LE="";setWeak(weakPw(p));
+  if("Notification" in window&&Notification.permission=="default")Notification.requestPermission();
+  tryLogin(u,p).catch(function(e){LE=(e.code=="auth/invalid-credential"||e.code=="auth/wrong-password"||e.code=="auth/user-not-found")?"اسم المستخدم أو كلمة السر غلط":why(e);draw()})}
+function why(e){var c=e&&(e.code||e.message)||"";
+  if(c=="permission-denied"||/permissions/i.test(c))return"قواعد Firestore مش منشورة، أو المدير الأول اتعمل قبل كده ("+c+")";
+  if(c=="auth/wrong-password"||c=="auth/invalid-credential")return"اسم المستخدم ده متسجل قبل كده بكلمة سر مختلفة. امسحه من Firebase Authentication أو استخدم نفس كلمة السر";
+  if(c=="auth/operation-not-allowed")return"فعّل Email/Password من Authentication";
+  if(/api-key/.test(c))return"مفتاح Firebase غلط، الصق الـ config الصح";
+  return"فشل ("+c+")"}
+function doBoot(){var n=$("bn").value.trim(),u=$("bu").value,p=$("bp").value;if(!n||!u||p.length<8){LE="اكتب الاسم واسم المستخدم وكلمة سر 8 حروف على الأقل";draw();return}
+  BOOT=true;LE="";var em=u2e(u);
+  auth.createUserWithEmailAndPassword(em,p).catch(function(e){if(e.code=="auth/email-already-in-use")return auth.signInWithEmailAndPassword(em,p);throw e})
+  .then(function(c){var b=db.batch();
+    b.set(db.doc("users/"+c.user.uid),{name:n,role:"admin",line:"",stop:"",phone:"",active:true,ver:1,username:uname(u)});
+    b.set(db.doc("config/setup"),{by:c.user.uid});return b.commit()})
+  .then(function(){BOOT=false;SETUP=false;loadProfile(auth.currentUser)})
+  .catch(function(e){BOOT=false;LE=why(e);auth.signOut();draw()})}
+function forgot(){var u=prompt("اكتب بريدك الإلكتروني اللي سجلت بيه");if(!u)return;if(u.indexOf("@")<0){alert("الحسابات اللي من غير بريد حقيقي مينفعش تتسترجع بنفسها. اطلب من المدير يعمللك حساب جديد.");return}
+  auth.sendPasswordResetEmail(u.trim()).then(function(){alert("اتبعتلك رسالة على الإيميل")}).catch(function(e){alert("فشل: "+e.code)})}
+function loadProfile(user){db.doc("users/"+user.uid).get().then(function(d){
+  var w="";if(!d.exists)w="مفيش مستند باسم الـUID ده جوه collection اسمها users";else if(d.data().active===false)w="الحساب معطّل (active = false)";
+  if(w){DBG={u:user.uid,e:user.email,w:w};AS="noprof";draw();return}
+  ME=Object.assign({uid:user.uid},d.data());MCS=!!ME.mustChange;if(!ME.mustChange&&weakOn())ME.mustChange=true;AS="in";R=(isM()||ME.role=="sup")?"mon":ME.role;start();draw()}).catch(function(e){DBG={u:user.uid,e:user.email,w:"خطأ في قراءة الملف: "+(e.code||e.message)+" (غالباً قواعد Firestore مش منشورة صح)"};AS="noprof";draw()})}
+function cpUid(){var u=DBG.u;if(navigator.clipboard)navigator.clipboard.writeText(u).then(function(){alert("اتنسخ")},function(){prompt("انسخ الـUID",u)});else prompt("انسخ الـUID",u)}
+auth.onAuthStateChanged(function(u){if(BOOT)return;if(!u){stop();ME=null;AS="out";draw();return}AS="load";draw();loadProfile(u)});
+function logout(){setWeak(false);stop();gpsOff();auth.signOut()}
+function stop(){UN.forEach(function(f){f()});UN=[];LINES={};TRIPS={};ENGU=[];ENGST={};USERS=[];LOGS=null;RST="";TRD=false;END=false;EC=0;G.inCo=false}
+function start(){
+  var boss=isM()||ME.role=="sup";
+  if(boss||!ME.line)UN.push(db.collection("lines").onSnapshot(function(s){LINES={};s.forEach(function(d){LINES[d.id]=d.data()});draw()}));
+  else UN.push(db.doc("lines/"+ME.line).onSnapshot(function(d){LINES={};if(d.exists)LINES[d.id]=d.data();draw()}));
+  if(boss)UN.push(db.collection("trips").onSnapshot(function(s){TRIPS={};s.forEach(function(d){TRIPS[d.id]=d.data()});TRD=true;draw()}));
+  else UN.push(db.doc("trips/"+ME.line).onSnapshot(function(d){TRIPS[ME.line]=d.data();TRD=true;draw()}));
+  if(ME.role=="driver"){
+    UN.push(db.collection("users").where("line","==",ME.line).where("role","==","eng").onSnapshot(function(s){ENGU=s.docs.map(function(d){return Object.assign({uid:d.id},d.data())});EC=EC|1;END=EC==3;draw()}));
+    UN.push(db.collection("lines/"+ME.line+"/eng").onSnapshot(function(s){ENGST={};s.forEach(function(d){ENGST[d.id]=d.data()});EC=EC|2;END=EC==3;draw()}))}
+  if(ME.role=="eng")UN.push(db.doc("lines/"+ME.line+"/eng/"+ME.uid).onSnapshot(function(d){ENGST[ME.uid]=d.data();draw()}));
+  if(isM())UN.push(db.collection("users").onSnapshot(function(s){USERS=s.docs.map(function(d){return Object.assign({uid:d.id},d.data())});draw()}))}
+/* ---------- السائق ---------- */
+function act(a,x){var l=ME.line,t=T(l),S=stopsOf(l),s=S[t.idx],ni;if(!s&&a!="sos"&&a!="reset"&&a!="co")return;
+  if(a=="near"){setTrip(l,{phase:"near"});engAt(s.id).forEach(function(u){db.doc("lines/"+l+"/eng/"+u.uid).set({conf:false,board:false},{merge:true})})}
+  if(a=="arrive"){var late=engAt(s.id).filter(function(u){return!absent(u)&&!confd(u)}).map(function(u){return u.name});setTrip(l,{phase:"waiting",t0:Date.now(),allow:allowFor(l,t),lateNow:late,arrAt:hm()})}
+  if(a=="go"){var w=Math.round((Date.now()-t.t0)/1000);logAdd(l,{s:s.n,km:kmNum(l,s),w:w,a:t.allow,c:engAt(s.id).filter(confd).length,b:engAt(s.id).filter(boardd).length,p:pres(s.id),late:t.lateNow||[],arr:t.arrAt||"",dir:t.dir||"go"});ni=nextIdx(l,t.idx+1);setTrip(l,{used:t.used+w,idx:ni,phase:ni>=S.length?"done":"idle",lateNow:[]})}
+  if(a=="sos")setTrip(l,{sos:{k:x,t:hm()}});
+  if(a=="co")coTap(l);
+  if(a=="reset"){var d=x||"go",same=t.day==today(),SD=stopsOf(l,d);ni=nextIdx(l,0,d);setTrip(l,{dir:d,idx:ni,phase:SD.length&&ni>=SD.length?"done":"idle",used:0,t0:0,allow:0,sos:null,day:today(),lateNow:[],arrAt:"",coIn:same?(t.coIn||""):"",coOut:same?(t.coOut||""):""})}}
+function switchDir(){var t=T(ME.line),d=t.dir=="back"?"go":"back";if(confirm("تبدأ رحلة "+(d=="back"?"العودة (بترتيب المحطات بالعكس)":"الذهاب (بالترتيب)")+" من الأول؟ الرحلة الحالية هتتصفّر"))act("reset",d)}
+function clrSos(l){setTrip(l,{sos:null})}
+function dist(a,c){var r=Math.PI/180,R2=6371000,dl=(c.lat-a.lat)*r,dn=(c.lng-a.lng)*r,x=Math.sin(dl/2)*Math.sin(dl/2)+Math.cos(a.lat*r)*Math.cos(c.lat*r)*Math.sin(dn/2)*Math.sin(dn/2);return 2*R2*Math.asin(Math.sqrt(x))}
+function gtxt(){if(G.err)return G.err;if(!G.on)return"GPS مقفول";if(G.lat==null)return"بدوّر على الإشارة...";var l=ME.line,t=T(l),s=stopsOf(l)[t.idx],x="الدقة ±"+Math.round(G.acc)+" م · السرعة "+Math.round((G.spd||0)*3.6)+" كم/س";if(s&&s.lat!=null){x+=" · باقي "+Math.round(dist(G,s))+" م على المحطة";if(!s.ap)x+=" · الموقع لسه محتاج اعتماد المدير"}else x+=" · احفظ موقع المحطة للتنبيه التلقائي";return x}
+function gpsOn(){if(!navigator.geolocation){G.err="المتصفح مش بيدعم GPS";draw();return}G.on=true;G.err="";G.wid=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:2000,timeout:20000});draw()}
+function gpsOff(){if(G.wid!=null&&navigator.geolocation)navigator.geolocation.clearWatch(G.wid);G.on=false;G.lat=null;G.wid=null;if(ME)draw()}
+function onErr(e){G.err=e.code==1?"الصلاحية مرفوضة. فعّل الموقع للمتصفح":"مفيش إشارة GPS دلوقتي";gpsOff()}
+function onPos(p){G.lat=p.coords.latitude;G.lng=p.coords.longitude;G.acc=p.coords.accuracy;G.spd=p.coords.speed;
+  if(!ME||ME.role!="driver"){var e0=$("gp");if(e0&&ME)e0.textContent=mgtxt();return}
+  var l=ME.line,t=T(l),s=stopsOf(l)[t.idx],n=Date.now();
+  if(n-G.last>5000){G.last=n;setTrip(l,{gps:{lat:G.lat,lng:G.lng,acc:G.acc,spd:G.spd||0}})}
+  var co=coOf(l);
+  if(co&&G.acc<150&&t.day==today()){var ins=dist(G,co)<coRad(l);
+    if(ins&&!G.inCo){G.inCo=true;if((t.dir||"go")=="go")logCo(l,"in",0)}
+    else if(!ins&&G.inCo){G.inCo=false;if((t.dir||"go")=="back")logCo(l,"out",0)}}
+  if(t.phase!="done"&&s&&s.lat!=null&&s.ap&&G.acc<80&&n>G.lock){var d=dist(G,s);
+    if(t.phase=="idle"&&d<300){G.lock=n+4000;act("near")}else if(t.phase=="near"&&d<60){G.lock=n+4000;act("arrive")}}
+  var el=$("gp");if(el)el.textContent=gtxt()}
+function saveStop(){var l=ME.line,t=T(l),cur=stopsOf(l)[t.idx],S=stopsBase(l).map(function(s){return Object.assign({},s)});if(G.lat==null||!cur)return;
+  if(G.acc>50&&!confirm("دقة الموقع ضعيفة (±"+Math.round(G.acc)+" م). الأفضل تقف في الهوا الطلق وتستنى شوية. تحفظ برضه؟"))return;
+  S.forEach(function(x){if(x.id==cur.id){x.lat=G.lat;x.lng=G.lng;x.ap=true;x.apBy="driver";x.apAt=Date.now()}});
+  db.doc("lines/"+l).update({stops:S}).then(function(){alert("اتحفظ موقع \""+cur.n+"\" واتعمد أوتوماتيك. التنبيه التلقائي شغال عليه من دلوقتي. المدير يشوفه في تاب الخطوط ويقدر يغيّره.")}).catch(function(e){alert("فشل الحفظ: "+(e.code||e.message))})}
+function wa(s){var r=engAt(s.id).filter(function(u){return u.phone&&!absent(u)}).map(function(u){return'<a class="btn g" target="_blank" rel="noopener" href="https://wa.me/'+u.phone.replace(/\D/g,"")+'?text='+encodeURIComponent("الباص وصل محطة "+s.n+" - من فضلك اركب")+'">📲 واتساب لـ '+esc(u.name)+'</a>'}).join("");return r?'<div class="mut" style="margin-top:10px">ابعت رسالة واتساب:</div>'+r:""}
+function driverV(){
+  var l=ME.line,L=LINES[l],t=T(l),S=stopsOf(l);
+  if(!L)return'<div class="card mut">جاري تحميل الخط...</div>';
+  if(!S.length)return'<div class="card">الخط ده مفيهوش محطات لسه. كلّم المدير.</div>';
+  if(!TRD||!END)return'<div class="card mut">جاري تحميل بيانات الرحلة وقايمة المهندسين...</div>';
+  if(t.day!=today()&&RST!=today()){RST=today();act("reset",defDir(l));return'<div class="card mut">جاري بدء اليوم...</div>'}
+  var h='<h3 style="margin:0 0 10px">'+esc(L.name)+' <span class="pill" style="background:var(--pri)">'+(t.dir=="back"?"عودة":"ذهاب")+'</span></h3>';
+  if(t.sos)h+='<div class="alert red">بلاغ مبعوت للمدير: '+esc(t.sos.k)+'</div>';
+  if(t.phase=="done")return h+'<div class="card">✅ الرحلة خلصت.</div><button class="btn g" onclick="switchDir()">🔁 ابدأ رحلة '+(t.dir=="back"?"الذهاب (بالترتيب)":"العودة (بترتيب المحطات بالعكس)")+'</button><button class="btn s" onclick="act(\'reset\',\''+(t.dir||"go")+'\')">إعادة نفس الرحلة</button>'+coCard(l,t)+gpsCard(l,null)+sosCard();
+  var s=S[t.idx];
+  h+='<div class="card"><div class="mut">المحطة الجاية ('+(t.idx+1)+' من '+S.length+')</div><div style="font-size:22px;font-weight:700">'+esc(s.n)+'</div><div class="mut">الحاضرين: '+pres(s.id)+' · المسموح: '+fmt(allowFor(l,t))+' · الرصيد: '+fmt(rem(t))+'</div>'+
+    '<div class="mut">'+(s.lat==null?'المحطة دي من غير موقع، فالمسافة مش معروفة':(stopKm(l,s)==null?'موقع الشركة لسه ما اتحددش':'المسافة للشركة: '+kmTxt(stopKm(l,s))))+' · '+(S.length-t.idx-1>0?'فاضل '+(S.length-t.idx-1)+' محطة بعد دي':'دي آخر محطة')+'</div><div class="bar"><i style="width:'+(t.idx/S.length*100)+'%"></i></div>'+
+    engAt(s.id).map(function(u){return'<div class="row"><span>'+esc(u.name)+'</span><span>'+(absent(u)?"🚫 مش جاي":boardd(u)?"🚌 ركب":confd(u)?"✅ واقف":"⏳")+'</span></div>'}).join("")+'</div>';
+  if(s.lat==null)h+='<div class="card"><div class="mut">📍 موقع المحطة دي لسه ما اتحفظش. وقف عندها واضغط «احفظ موقعي كمحطة» — الموقع بيتحفظ ويتعمد أوتوماتيك، والتنبيه التلقائي يشتغل عليه على طول.</div></div>';
+  else if(!s.ap)h+='<div class="card"><div class="mut">⏳ موقع المحطة محفوظ من قبل بس مش معتمد، فالتنبيه التلقائي مش هيشتغل عليها. كلّم المدير يعتمدها من تاب الخطوط، أو كمّل بالزرار العادي.</div></div>';
+  if(t.phase=="idle")h+='<button class="btn o" onclick="act(\'near\')">📍 قربت من المحطة</button>';
+  if(t.phase=="near")h+='<button class="btn g" onclick="act(\'arrive\')">✅ وصلت (ابدأ الانتظار)</button>';
+  if(t.phase=="waiting"){var ok=engAt(s.id).every(function(u){return absent(u)||confd(u)});h+='<div class="card"><div class="mut" style="text-align:center">الانتظار'+(ok?" · الكل جاهز، ممكن تتحرك":"")+'</div><div class="big" id="tm"></div></div><button class="btn" onclick="act(\'go\')">🚀 تحرك</button>'+wa(s)}
+  h+=coCard(l,t)+gpsCard(l,s);
+  h+='<button class="btn s" style="margin-top:10px" onclick="switchDir()">🔁 بدء رحلة '+(t.dir=="back"?"الذهاب":"العودة")+'</button>'+sosCard();
+  return h}
+function tick(){var el=$("tm");if(!el||!ME||ME.role!="driver")return;var t=T(ME.line);if(t.phase!="waiting")return;var l=t.allow-Math.round((Date.now()-t.t0)/1000);el.textContent=fmt(l);el.style.color=l<0?"var(--bad)":"var(--ok)"}
+/* ---------- المهندس ---------- */
+function notify(m){try{if(navigator.vibrate)navigator.vibrate([300,100,300]);if("Notification" in window&&Notification.permission=="granted")new Notification(m)}catch(e){}}
+function engPut(o){var e=ENGd(ME),p={conf:!!e.conf,abs:!!e.abs,board:!!e.board,day:today()};Object.keys(o).forEach(function(k){p[k]=o[k]});return db.doc("lines/"+ME.line+"/eng/"+ME.uid).set(p)}
+function engConf(){engPut({conf:true,abs:false})}
+function engAbs(v){engPut({conf:false,abs:v,board:v?false:!!ENGd(ME).board})}
+function engBoard(){engPut({board:true,conf:true,abs:false})}
+function engV(){
+  var l=ME.line,L=LINES[l],t=T(l),S=stopsOf(l);if(!L)return'<div class="card mut">جاري التحميل...</div>';
+  var mi=S.findIndex(function(s){return s.id==ME.stop});if(mi<0)return'<div class="card">محطتك لسه مش متحددة. كلّم المدير.</div>';
+  var s=S[mi],e=ENGd(ME),h='<h3 style="margin:0 0 10px">'+esc(L.name)+'</h3><div class="card"><div class="mut">محطتك</div><div style="font-size:20px;font-weight:700">'+esc(s.n)+'</div></div>';
+  var live=!!(t.gps&&t.ts&&Date.now()-t.ts<120000),cur=S[t.idx]||{},over=usedNow(t)>BUDGET;
+  var l1;
+  if(t.day!=today())l1="الرحلة لسه ما بدأتش النهاردة";
+  else if(t.phase=="done")l1="الرحلة خلصت";
+  else if(t.phase=="near")l1="الباص قرب من محطة "+((cur.n)||"");
+  else if(t.phase=="waiting")l1="الباص واقف في محطة "+((cur.n)||"");
+  else if(t.idx>0||t.used>0)l1="الباص في الطريق لمحطة "+((cur.n)||"");
+  else l1="الباص لسه ما بدأش التحرك";
+  var l2;
+  if(mi<t.idx||t.phase=="done")l2="الباص عدّى محطتك";
+  else if(mi==t.idx)l2="الباص في محطتك دلوقتي";
+  else l2="فاضل "+(mi-t.idx)+" محطة لمحطتك";
+  var l3;
+  if(!live)l3="الباص مش متتبع دلوقتي (GPS السواق مقفول أو آخر تحديث بقاله أكتر من دقيقتين)";
+  else if(s.lat==null)l3="محطتك لسه من غير موقع، فالمسافة مش معروفة";
+  else{var dm=Math.round(dist(t.gps,s));l3="المسافة بينك وبين الباص: "+(dm<1000?dm+" متر":kmTxt(dm))}
+  var l4="";
+  if(!e.abs){
+    if(mi<t.idx||t.phase=="done")l4="فاتك الباص النهاردة";
+    else if(mi==t.idx&&t.phase=="waiting"&&!e.conf)l4="الباص مستنيك — متأخر";
+    else if(mi==t.idx&&t.phase=="near"&&!e.conf)l4="الباص قرّب — انزل بسرعة";
+    else if(over)l4="الرحلة متأخرة عن الجدول";
+    else l4="ماشي في الوقت";
+  }
+  var l4c=(l4=="ماشي في الوقت")?"var(--ok)":((l4=="الرحلة متأخرة عن الجدول")?"var(--warn)":"var(--bad)");
+  h+='<div class="card"><div class="mut">حالة الباص — قراءة بس</div><div style="font-weight:700;margin-top:4px">'+esc(l1)+'</div><div style="margin-top:6px">'+esc(l2)+'</div><div class="mut" style="margin-top:6px">'+esc(l3)+'</div>'+(l4?'<div style="margin-top:6px;font-weight:700;color:'+l4c+'">'+esc(l4)+'</div>':'')+'</div>';
+  if(e.abs)h+='<div class="card">🚫 سجّلت إنك مش جاي النهاردة.</div>';
+  else if(mi==t.idx&&t.phase=="near"){h+='<div class="alert">🔔 الباص قرب!</div>'+(e.conf?'<div class="card">✅ تم التأكيد إنك واقف</div>':'<button class="btn g" onclick="engConf()">أنا واقف في مكاني ✅</button>')+(e.board?'<div class="card">✅ أكدت الركوب</div>':'<button class="btn" onclick="engBoard()">🚌 تأكيد الركوب</button>');var k=t.idx+":"+t.ts;if(NOTI!=t.idx+"n"){NOTI=t.idx+"n";notify("🔔 الباص قرب!")}}
+  else if(mi==t.idx&&t.phase=="waiting")h+='<div class="card">🚌 الباص وصل، اركب دلوقتي.</div>'+(e.board?'<div class="card">✅ أكدت الركوب</div>':'<button class="btn g" onclick="engBoard()">🚌 تأكيد الركوب</button>');
+  else{}
+  if(!(mi==t.idx&&t.phase!="idle")&&mi>=t.idx&&t.phase!="done")h+='<button class="btn s" onclick="engAbs('+(!e.abs)+')">'+(e.abs?"↩️ هاجي النهاردة":"🚫 مش جاي النهاردة")+'</button>';
+  return h}
+/* ---------- المتابعة (سوبرفايزر / مدير) ---------- */
+function monV(){
+  var ids=lids();if(!ids.length)return'<div class="card">مفيش خطوط لسه.'+(isM()?' روح تاب "خطوط" واضغط إنشاء الخطوط الأساسية.':"")+'</div>';
+  var L=ids.map(function(i){return{i:i,a:alerts(i)}}).sort(function(x,y){return y.a.length-x.a.length}),n=L.filter(function(x){return x.a.length}).length;
+  var h=n?'<div class="alert red">⚠️ '+n+' خط محتاج متابعة</div>':'<div class="card mut">✅ كل الخطوط تمام</div>';
+  return h+L.map(function(x){var l=x.i,t=T(l),S=stopsOf(l),late=t.phase=="waiting"&&Math.round((Date.now()-t.t0)/1000)>t.allow,u=usedNow(t),
+    st=t.phase=="done"?["انتهى","var(--mut)"]:t.phase=="waiting"?(late?["متأخر","var(--bad)"]:["واقف","var(--warn)"]):t.phase=="near"?["قرّب","var(--pri)"]:t.day==today()?["ماشي","var(--ok)"]:["لسه ما بدأش","var(--mut)"];
+    var co=(t.coIn||t.coOut)?'<div class="mut">🏢 '+(t.coIn?"وصل الشركة الساعة "+esc(t.coIn):"")+(t.coIn&&t.coOut?" · ":"")+(t.coOut?"خرج من الشركة الساعة "+esc(t.coOut):"")+'</div>':"";
+    return'<div class="card'+(x.a.length?" red":"")+'"><div class="row"><b>'+esc(LINES[l].name)+'</b><span class="pill" style="background:'+st[1]+'">'+st[0]+'</span></div><div class="mut">'+(t.phase=="done"?"وصل للنهاية":S[t.idx]?"المحطة: "+esc(S[t.idx].n):"")+(t.dir=="back"?" · عودة":" · ذهاب")+'</div>'+co+'<div class="bar"><i style="width:'+(S.length?Math.min(t.idx,S.length)/S.length*100:0)+'%"></i></div><div class="row mut"><span>المستهلك: '+fmt(u)+' / '+fmt(BUDGET)+'</span><span>'+(u>BUDGET?"تجاوز "+fmt(u-BUDGET):"باقي "+fmt(BUDGET-u))+'</span></div>'+x.a.map(function(a){return'<div class="al">'+a+'</div>'}).join("")+(t.sos?'<button class="btn s" onclick="clrSos(\''+l+'\')">تم التعامل مع البلاغ</button>':"")+'<button class="btn s" style="margin-top:8px" onclick="showArr(\''+l+'\')">🕒 مواعيد الوصول</button></div>'}).join("")}
+function lineSel(fn){var ids=lids();if(!SEL||!LINES[SEL])SEL=ids[0]||"";return'<select onchange="'+fn+'(this.value)">'+ids.map(function(i){return'<option value="'+i+'"'+(i==SEL?" selected":"")+'>'+esc(LINES[i].name)+'</option>'}).join("")+'</select>'}
+function setSel(v){SEL=v;draw()}
+/* ---------- الخريطة ---------- */
+function showMap(b){$("mapbox").style.display=b?"block":"none"}
+function loadLeaflet(cb){if(window._lf)return;window._lf=1;var c=document.createElement("link");c.rel="stylesheet";c.href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css";document.head.appendChild(c);var j=document.createElement("script");j.src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js";j.onload=cb;j.onerror=function(){window._lf=0;$("map").innerHTML='<div class="card mut">تعذر تحميل الخريطة (شبكتك بتحجب cdnjs). باقي التطبيق شغال.</div>'};document.head.appendChild(j)}
+function updMap(l,hi){
+  if(!l)return;showMap(true);
+  if(typeof L==="undefined"){loadLeaflet(function(){updMap(l,hi)});return}
+  if(!MAP){MAP=L.map("map");L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(MAP);MAP.setView([30.04,31.24],10);MAP.LG=L.layerGroup().addTo(MAP)}
+  MAP.invalidateSize();MAP.LG.clearLayers();
+  var S=stopsOf(l),pts=[],t=T(l);
+  S.forEach(function(s,i){if(s.lat==null)return;pts.push([s.lat,s.lng]);var mine=(hi&&s.id===hi),cc=mine?"#e11d48":(!s.ap?"#d97706":(i<t.idx?"#16a34a":i==t.idx?"#2563eb":"#64748b"));
+    L.circleMarker([s.lat,s.lng],{radius:mine?11:8,color:cc,weight:mine?3:1,fillColor:mine?"#e11d48":undefined,fillOpacity:mine?.55:.9}).bindTooltip((mine?"⭐ محطتك — ":"")+s.n+(s.ap?"":" (مش معتمد)"),{permanent:true,direction:"top"}).addTo(MAP.LG)});
+  var co=coOf(l);if(co){L.circle([co.lat,co.lng],{radius:coRad(l),color:"#7c3aed",weight:1,fillColor:"#7c3aed",fillOpacity:.08}).addTo(MAP.LG);L.circleMarker([co.lat,co.lng],{radius:9,color:"#7c3aed",fillColor:"#7c3aed",fillOpacity:1}).bindTooltip("🏢 الشركة",{permanent:true,direction:"top"}).addTo(MAP.LG);pts.push([co.lat,co.lng])}
+  if(pts.length>1)L.polyline(pts,{color:"#94a3b8"}).addTo(MAP.LG);
+  if(t.gps&&t.ts&&Date.now()-t.ts<120000){var bp=[t.gps.lat,t.gps.lng];L.marker(bp,{icon:L.divIcon({html:"<div style='font-size:28px'>🚌</div>",className:"",iconSize:[30,30],iconAnchor:[15,15]})}).addTo(MAP.LG);pts.push(bp)}
+  if(MAP._l!=l&&pts.length){MAP._l=l;MAP.fitBounds(pts,{padding:[30,30],maxZoom:16})}}
+function mapV(){return lineSel("setSel")+'<div class="mut">المحطات بتظهر على الخريطة بعد ما السائق يحفظ موقعها. الباص بيظهر لما GPS السائق يشتغل.</div><a class="btn s" href="index-map.html">🗺️ افتح الخريطة في صفحة لوحدها</a>'}
+/* ---------- إدارة المستخدمين والخطوط (مدير) ---------- */
+function ufSet(k,v){UF[k]=v;if(k=="line")UF.stop="";draw()}
+function ensureStop(l,nm){var S=stopsBase(l)||[],f=S.filter(function(s){return String(s.n||"").trim()===nm})[0];
+  if(f)return Promise.resolve(f.id);
+  var id=sid(),N=S.concat([{id:id,n:nm}]);
+  return db.doc("lines/"+l).update({stops:N}).then(function(){return id})}
+function addUser(){var n=$("un").value.trim(),u=$("uu").value,p=$("up").value,ph=$("uph").value.trim(),ns=$("unstop")?$("unstop").value.trim():"",tt=$("utitle")?$("utitle").value.trim():"";
+  if(!n||!u||p.length<8){alert("اكتب الاسم واسم المستخدم وكلمة سر 8 حروف على الأقل");return}
+  if((UF.role=="driver"||UF.role=="eng")&&!UF.line){alert("اختار الخط");return}
+  if(UF.role=="eng"&&!UF.stop&&!ns){alert("اختار المحطة من القايمة أو اكتب اسمها في الخانة اللي جنبها");return}
+  var stopId=UF.stop;
+  (UF.role=="eng"&&ns?ensureStop(UF.line,ns):Promise.resolve(stopId)).then(function(sid2){
+    if(sid2)stopId=sid2;
+    var a2=sec();
+    return a2.auth().createUserWithEmailAndPassword(u2e(uname(u)),p).then(function(c){var id=c.user.uid;return a2.auth().signOut().then(function(){return db.doc("users/"+id).set({name:n,role:UF.role,line:UF.role=="eng"||UF.role=="driver"?UF.line:"",stop:UF.role=="eng"?stopId:"",phone:ph,active:true,ver:1,username:uname(u),title:tt})})})
+  })
+  .then(function(){alert("تمت الإضافة");["un","utitle","uu","up","uph","unstop"].forEach(function(i){var e=$(i);if(e)e.value=""});draw()}).catch(function(e){alert(e.code=="auth/email-already-in-use"?"اسم المستخدم ده موجود":"فشلت الإضافة: "+(e.code||e.message))})}
+function delUser(id){if(confirm("حذف المستخدم ده؟ مش هيقدر يدخل تاني."))db.doc("users/"+id).delete()}
+var RN={admin:"مدير النظام",mgr:"مدير",sup:"سوبرفايزر",driver:"سائق",eng:"مهندس"};
+var USF={q:"",line:"",role:""};
+function usMatch(u){
+  if(USF.line&&String(u.line||"")!=String(USF.line))return false;
+  if(USF.role&&String(u.role||"")!=String(USF.role))return false;
+  var q=String(USF.q||"").trim();
+  if(!q)return true;
+  var ql=q.toLowerCase(),qd=q.replace(/\D/g,"");
+  if(String(u.name||"").toLowerCase().indexOf(ql)>=0)return true;
+  if(String(u.title||"").toLowerCase().indexOf(ql)>=0)return true;
+  if(String(u.username||"").toLowerCase().indexOf(ql)>=0)return true;
+  if(qd){var ud=String(u.username||"").replace(/\D/g,""),pd=String(u.phone||"").replace(/\D/g,"");
+    if(ud.indexOf(qd)>=0||pd.indexOf(qd)>=0)return true}
+  return false}
+function usersRows(){
+  var all=(USERS||[]).slice().sort(function(a,b){return String(a.name||"").localeCompare(String(b.name||""),"ar")});
+  var L=all.filter(usMatch);
+  var h='<div style="margin:6px 0"><b>المستخدمين ('+L.length+' من '+all.length+')</b>'+(USF.q||USF.line||USF.role?' <span class="mut">· فلتر شغال</span>':'')+'</div>';
+  if(!L.length)h+='<div class="mut">مفيش نتائج. جرّب كلمة تانية أو شيل الفلتر.</div>';
+  L.forEach(function(u){var st=(LINES[u.line]&&stopsOf(u.line).filter(function(s){return s.id==u.stop})[0])||{};
+    h+='<div class="row" style="margin-top:8px"><span>'+esc(u.name)+(u.title?' <span class="mut">('+esc(u.title)+')</span>':"")+(u.role=="eng"?' <span class="mut">· '+kmOr(engKm(u))+'</span>':"")+' <span class="mut">· '+RN[u.role]+(LINES[u.line]?" · "+esc(LINES[u.line].name):"")+(st.n?" · "+esc(st.n):"")+'</span></span>'+(canMng(u)?'<button class="btn s sm" onclick="resetPw(\''+u.uid+'\')">🔑</button> <button class="btn o sm" onclick="roleAsk(\''+u.uid+'\')">✏️ الدور</button> <button class="btn r sm" onclick="delUser(\''+u.uid+'\')">حذف</button>':"")+'</div>'});
+  return h}
+function usQ(v){USF.q=v;var b=$("usbox");if(b)b.innerHTML=usersRows()}
+function usSet(k,v){USF[k]=v;var b=$("usbox");if(b)b.innerHTML=usersRows()}
+function usersV(){
+  var ids=lids(),h='<div class="card"><b>إضافة مستخدم</b><div style="height:8px"></div><input id="un" placeholder="الاسم"><input id="utitle" placeholder="المسمى الوظيفي (اختياري — للعرض بس)"><input id="uu" placeholder="اسم المستخدم (مثلاً رقم الموبايل)"><div class="pw"><input id="up" type="password" placeholder="كلمة السر (8 حروف على الأقل)"><button type="button" class="eye" onclick="eye(this)">👁</button></div><input id="uph" type="tel" placeholder="رقم الموبايل بالكود 2010... (للواتساب)">'+
+    '<select onchange="ufSet(\'role\',this.value)">'+(ME.role=="admin"?["eng","driver","sup","mgr","admin"]:["eng","driver","sup"]).map(function(r){return'<option value="'+r+'"'+(UF.role==r?" selected":"")+'>'+RN[r]+'</option>'}).join("")+'</select>';
+  if(UF.role=="eng"||UF.role=="driver")h+='<select onchange="ufSet(\'line\',this.value)"><option value="">اختار الخط</option>'+ids.map(function(i){return'<option value="'+i+'"'+(UF.line==i?" selected":"")+'>'+esc(LINES[i].name)+'</option>'}).join("")+'</select>';
+  if(UF.role=="eng"&&UF.line)h+='<div class="two"><select onchange="ufSet(\'stop\',this.value)"><option value="">اختار المحطة</option>'+stopsBase(UF.line).map(function(s){return'<option value="'+s.id+'"'+(UF.stop==s.id?" selected":"")+'>'+esc(s.n)+'</option>'}).join("")+'</select><input id="unstop" placeholder="أو اكتب اسم محطة جديدة"></div>';
+  h+='<button class="btn g" onclick="addUser()">➕ إضافة</button></div>';
+  h+=bwV();
+  h+='<div class="card"><b>🔎 المستخدمين</b><div style="height:8px"></div>'
+    +'<input id="usq" placeholder="دوّر بالاسم أو رقم الموبايل" value="'+esc(USF.q)+'" oninput="usQ(this.value)">'
+    +'<select id="usl" onchange="usSet(\'line\',this.value)"><option value="">كل الخطوط</option>'+ids.map(function(i){return'<option value="'+i+'"'+(USF.line==i?" selected":"")+'>'+esc(LINES[i].name)+'</option>'}).join("")+'</select>'
+    +'<select id="usr" onchange="usSet(\'role\',this.value)"><option value="">كل الأدوار</option>'+["eng","driver","sup","mgr","admin"].map(function(r){return'<option value="'+r+'"'+(USF.role==r?" selected":"")+'>'+RN[r]+'</option>'}).join("")+'</select>'
+    +'<div id="usbox">'+usersRows()+'</div></div>';
+  return h}
+function seed(){var b=db.batch();Object.keys(SEED).forEach(function(k){b.set(db.doc("lines/"+k),{name:"خط "+SEED[k][0],stops:SEED[k][1].map(function(n){return{id:sid(),n:n}})})});b.commit()}
+function addStop(){var n=$("sn").value.trim();if(!n||!SEL)return;var S=stopsBase(SEL).concat([{id:sid(),n:n}]);db.doc("lines/"+SEL).update({stops:S});$("sn").value=""}
+function delStop(i){if(!confirm("حذف المحطة؟"))return;var S=stopsBase(SEL).slice();S.splice(i,1);db.doc("lines/"+SEL).update({stops:S})}
+function mvStop(i,d){var S=stopsBase(SEL).slice(),j=i+d;if(j<0||j>=S.length)return;var x=S[i];S[i]=S[j];S[j]=x;db.doc("lines/"+SEL).update({stops:S})}
+function linesV(){
+  if(!lids().length)return'<div class="card">مفيش خطوط. <button class="btn" onclick="seed()">إنشاء الخطوط الأساسية (١٠ خطوط)</button></div>';
+  var S=stopsBase(SEL),co=coOf(SEL),ap=S.filter(function(s){return s.lat!=null&&s.ap}).length,wt=S.filter(function(s){return s.lat!=null&&!s.ap}).length,nl=S.filter(function(s){return s.lat==null}).length;
+  var h='<div class="card"><b>إضافة خط جديد</b><input id="nl" placeholder="اسم الخط (مثلاً عين شمس)"><button class="btn g" onclick="addLine()">➕ إضافة خط</button></div>'+lineSel("setSel");
+  h+='<div class="card"><b>🏢 موقع الشركة</b><div class="mut">'+(co?"محدد: "+co.lat.toFixed(6)+" , "+co.lng.toFixed(6)+" · النطاق "+coRad(SEL)+" م":"لسه ما اتحددش")+'</div>'+
+    '<div class="mut">لما الباص يدخل النطاق ده بيتسجل «وصل الشركة» تلقائي في السجل والتقرير، وفي رحلة العودة بيتسجل «خرج من الشركة».</div>'+
+    '<input id="cla" type="number" step="0.000001" placeholder="خط العرض lat" value="'+(co?co.lat:"")+'">'+
+    '<input id="cln" type="number" step="0.000001" placeholder="خط الطول lng" value="'+(co?co.lng:"")+'">'+
+    '<input id="clr" type="number" placeholder="النطاق بالمتر (١٠٠)" value="'+(co?coRad(SEL):100)+'">'+
+    '<div class="mut" id="gp">'+mgtxt()+'</div>'+
+    (G.on?'<button class="btn s" onclick="gpsOff()">إيقاف GPS</button>':'<button class="btn" onclick="gpsOn()">📡 شغّل GPS عشان تاخد موقعك</button>')+
+    '<button class="btn o" onclick="useMyLoc()">📍 استخدم موقعي الحالي</button>'+
+    '<button class="btn g" onclick="setCo()">💾 حفظ موقع الشركة لكل الخطوط</button></div>';
+  var miss=noLocLines();
+  if(miss.length)h+='<div class="card"><b>محطات من غير موقع ('+miss.length+' خط)</b><div class="mut">'+miss.map(function(x){return esc(x.nm)+': '+x.n+' محطة'}).join("<br>")+'</div><div class="mut" style="margin-top:6px">دي مش بتتحسب في الترتيب بالأقرب، وبتتحط في الآخر. أول ما السواق يحفظ موقعها من شاشته، بقت ليها إحداثيات.</div></div>';
+  h+='<div class="card"><b>محطات الخط بالترتيب</b>'+((co&&S.length>1)?'<button class="btn o" onclick="sortStopsByCo(\''+SEL+'\')">🎯 رتّب المحطات بالأقرب (الأبعد الأول)</button>':'')+'<div class="mut">✅ معتمد · ⏳ بانتظار اعتمادك · بدون موقع. التنبيه التلقائي (قرب / وصل) بيشتغل على المحطات اللي ليها موقع معتمد. أي موقع السواق بيحفظه بيتعمد أوتوماتيك (مش لازم تعتمده بإيدك) — الاعتماد اليدوي لسه موجود لو حبيت تلغي أو ترجّع.</div>'+
+    S.map(function(s,i){var st=s.lat==null?'<span class="mut">بدون موقع — السواق يحفظه أول ما يقف عندها</span>':s.ap?(s.apBy=="driver"?'<span style="color:var(--ok)">✅ معتمد (موقع السواق)</span>':'<span style="color:var(--ok)">✅ معتمد</span>'):'<span style="color:var(--warn)">⏳ بانتظار الاعتماد</span>';
+      var kk=stopKm(SEL,s);
+      return'<div class="row" style="margin-top:10px"><span>'+(i+1)+'. '+esc(s.n)+' '+(s.lat!=null?"📍":"")+(kk!=null?' <span class="mut">· '+kmTxt(kk)+'</span>':'')+'<br>'+st+'</span><span style="white-space:nowrap">'+(s.lat!=null?'<button class="btn '+(s.ap?"s":"g")+' sm" onclick="apStop('+i+','+(s.ap?0:1)+')">'+(s.ap?"إلغاء":"اعتماد")+'</button> ':"")+'<button class="btn s sm" onclick="mvStop('+i+',-1)">↑</button> <button class="btn s sm" onclick="mvStop('+i+',1)">↓</button> <button class="btn r sm" onclick="delStop('+i+')">حذف</button></span></div>'}).join("")+
+    (wt?'<button class="btn g" onclick="apAll()">✅ اعتماد كل المحطات اللي ليها موقع ('+wt+')</button>':"")+
+    '<div style="height:10px"></div><input id="sn" placeholder="اسم محطة جديدة (بتتضاف في الآخر)"><button class="btn g" onclick="addStop()">➕ إضافة محطة</button></div>';
+  h+='<div class="card"><b>⏰ ساعة بداية رحلة العودة</b><div class="mut">أول ما السواق يفتح التطبيق بعد الساعة دي، الرحلة بتبدأ بالعكس (عودة) تلقائي. الحالي للخط ده: '+retH(SEL)+':00 · الافتراضي 16:00</div><input id="rh" type="number" min="0" max="23" value="'+retH(SEL)+'"><button class="btn" onclick="setRet()">💾 حفظ للخط ده بس</button><button class="btn o" onclick="setRetAll()">💾 حفظ الساعة لكل الخطوط</button></div>';
+  h+='<div class="mut">محطات: '+S.length+' · معتمدة: '+ap+' · بانتظار الاعتماد: '+wt+' · بدون موقع: '+nl+'</div>';
+  return h}
+/* ---------- التقرير ---------- */
+var RF={from:"",to:"",line:""};
+function rfDef(){if(!RF.from){RF.from=RF.to=today()}}
+function rfSet(){if(document.activeElement)document.activeElement.blur();RF.from=$("rf1").value||today();RF.to=$("rf2").value||RF.from;if(RF.to<RF.from)RF.to=RF.from;RF.line=$("rfl").value;window._ll=0;LOGS=null;LOGR="";draw()}
+function showArr(l){RF.line=l;RF.from=RF.to=today();window._ll=0;LOGS=null;LOGR="";R="rep";draw()}
+function loadLogs(){rfDef();var ids=RF.line?[RF.line]:lids();
+  Promise.all(ids.map(function(id){return db.collection("lines/"+id+"/log").where("day",">=",RF.from).where("day","<=",RF.to).get().then(function(s){return{id:id,rows:s.docs.map(function(d){return d.data()}).sort(function(a,b){return a.ts-b.ts})}})})).then(function(r){LOGR="";LOGS=r;draw()}).catch(function(e){LOGS=[];LOGR=(e&&(e.code||e.message))||"خطأ في القراءة";draw()})}
+function csv(){var r=[["الخط","التاريخ","الاتجاه","المحطة","المسافة للشركة كم","وقت الوصول","وقت التحرك","الانتظار ثانية","المسموح ثانية","المؤكدين","الحاضرين","ملاحظة","اللي اتأخر","ركبوا","وصل الشركة","خرج من الشركة"]];
+  (LOGS||[]).forEach(function(x){var cm={};
+    x.rows.forEach(function(l){if(!l.co)return;var k=(l.day||"")+"|"+(l.dir||"go");cm[k]=cm[k]||{};if(l.s=="وصل الشركة")cm[k].in=l.arr||l.t||"";else cm[k].out=l.arr||l.t||""});
+    x.rows.forEach(function(l){if(l.co)return;var c=cm[(l.day||"")+"|"+(l.dir||"go")]||{};
+      r.push([(LINES[x.id]||{}).name,l.day,l.dir=="back"?"عودة":"ذهاب",l.s,(l.km==null?"":l.km),l.arr||"",l.t,l.w,l.a,l.c,l.p,l.sk?"تخطي":"",(l.late||[]).join(" - "),l.sk?"":(l.b||0),c.in||"",c.out||""])})});
+  return"\ufeff"+r.map(function(a){return a.map(function(c){return'"'+String(c==null?"":c).replace(/"/g,'""')+'"'}).join(",")}).join("\n")}
+function dlcsv(){var b=new Blob([csv()],{type:"text/csv;charset=utf-8"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="arrivals-"+RF.from+"_"+RF.to+".csv";document.body.appendChild(a);a.click();a.remove()}
+function repV(){rfDef();
+  if(LOGS===null){if(!window._ll){window._ll=1;setTimeout(loadLogs,0)}return'<div class="card mut">جاري التحميل...</div>'}
+  var h='<div class="card"><b>تقرير الوصول والتحرك</b>'+(ME.role=="sup"?'<div class="mut" style="margin:4px 0;font-weight:700">👁️ عرض للقراءة فقط — من غير أي تعديل أو حذف</div>':'')+'<div class="mut" style="margin:6px 0">من</div><input type="date" id="rf1" value="'+RF.from+'" onchange="rfSet()"><div class="mut">إلى</div><input type="date" id="rf2" value="'+RF.to+'" onchange="rfSet()"><select id="rfl" onchange="rfSet()"><option value="">كل الخطوط</option>'+lids().map(function(i){return'<option value="'+i+'"'+(RF.line==i?" selected":"")+'>'+esc(LINES[i].name)+'</option>'}).join("")+'</select><button class="btn" onclick="dlcsv()">⬇️ تنزيل Excel (CSV)</button><button class="btn s" onclick="window._ll=0;LOGS=null;draw()">🔄 تحديث</button></div>',any=false;
+  LOGS.forEach(function(x){if(!x.rows.length||!LINES[x.id])return;any=true;
+    var done=x.rows.filter(function(l){return!l.sk&&!l.co}),tot=done.reduce(function(s,l){return s+l.w},0),mx=done.length?done.reduce(function(m,l){return l.w>m.w?l:m},done[0]):null,ov=done.filter(function(l){return l.w>l.a}).length,lt={},cin="",cout="";
+    x.rows.forEach(function(l){if(l.co){if(l.s=="وصل الشركة")cin=l.arr||l.t||"";else cout=l.arr||l.t||"";return}(l.late||[]).forEach(function(n){lt[n]=(lt[n]||0)+1})});
+    h+='<div class="card"><b>'+esc(LINES[x.id].name)+'</b><div class="mut">محطات اتزارت: '+done.length+' · وقت الانتظار الكلي: '+fmt(tot)+(mx?' · أطول محطة: '+esc(mx.s)+' ('+fmt(mx.w)+')':'')+' · زادت عن المسموح: '+ov+'</div>'+
+      '<div class="mut">🏢 '+(cin?"وصل الشركة الساعة "+esc(cin):"وصل الشركة: مش متسجل")+(cout?" · خرج من الشركة الساعة "+esc(cout):"")+'</div>'+
+      '<div class="mut">اللي اتأخر في التأكيد: '+(Object.keys(lt).map(function(k){return esc(k)+" ("+lt[k]+")"}).join("، ")||"—")+'</div><div class="sc"><table><tr><th>اليوم</th><th>الاتجاه</th><th>المحطة</th><th>كم</th><th>وصل</th><th>تحرك</th><th>انتظار</th><th>مسموح</th><th>أكدوا</th><th>ركبوا</th></tr>'+
+      x.rows.map(function(l){
+        if(l.co)return'<tr><td>'+esc(l.day||"")+'</td><td>'+(l.dir=="back"?"عودة":"ذهاب")+'</td><td><b>🏢 '+esc(l.s)+'</b></td><td>—</td><td>'+esc(l.arr||"")+'</td><td>'+(l.manual?"يدوي":"تلقائي")+'</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>';
+        return'<tr><td>'+esc(l.day||"")+'</td><td>'+(l.dir=="back"?"عودة":"ذهاب")+'</td><td>'+esc(l.s)+'</td><td>'+(l.km==null?"—":l.km+" كم")+'</td><td>'+(l.sk?"تخطي":esc(l.arr||"—"))+'</td><td>'+(l.sk?"—":esc(l.t))+'</td><td>'+(l.sk?"—":fmt(l.w))+'</td><td>'+(l.sk?"—":fmt(l.a))+'</td><td>'+(l.sk?"—":l.c+"/"+l.p)+'</td><td>'+(l.sk?"—":(l.b||0))+'</td></tr>'}).join("")+'</table></div></div>'});
+  if(LOGR)h+='<div class="card red"><b>مش قادر أقرأ سجلات الرحلات</b><div class="mut" style="margin-top:6px">السبب: '+esc(LOGR)+'</div><div class="mut">التقرير فاضي مش لأنه مفيش رحلات، لكن لأن قراءة السجلات اتلغت (صلاحيات Firestore).</div></div>';
+  return any?h:(LOGR?h:h+'<div class="card mut">مفيش رحلات في الفترة دي.</div>')}
+function canMng(u){return u.uid!=ME.uid&&(ME.role=="admin"||(ME.role=="mgr"&&["eng","driver","sup"].indexOf(u.role)>=0))}
+function changePw(){R="pw";draw()}
+function pwV(forced){var cu=auth.currentUser;
+  if(forced)return'<div class="card"><b>🔑 لازم تغيّر كلمة السر الأول</b><div class="mut" style="margin:6px 0">كلمة السر اللي معاك مؤقتة ومعروفة للمدير، فلازم تحط كلمة سر بتاعتك إنت قبل ما تستخدم التطبيق. مفيش أي شاشة تانية هتفتح قبل كده.</div>'+(weakOnly()?'<div class="mut" style="margin:6px 0;font-weight:700">كلمة السر اللي بتدخل بيها دلوقتي هي 11111111، ومعروفة لأي حد يعرف اسم المستخدم بتاعك. اختار كلمة سر بتاعتك إنت.</div>':'')+'<div class="mut">اسم المستخدم بتاعك: <b dir="ltr">'+esc(ME.username||"—")+'</b></div><div style="height:8px"></div><div class="pw"><input id="pw1" type="password" placeholder="كلمة السر الجديدة (8 حروف على الأقل)" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div><div class="pw"><input id="pw2" type="password" placeholder="اكتبها تاني" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'+(PWMSG?'<div class="al">'+esc(PWMSG)+'</div>':"")+'<button class="btn g" onclick="doPw1()">حفظ كلمة السر الجديدة</button><div class="mut" style="margin-top:8px">'+(cu?'الحساب المفتوح: <span dir="ltr">'+esc(cu.email||"")+'</span>':"")+'</div></div>';return'<div class="card"><b>🔑 تغيير كلمة السر</b><div class="mut" style="margin:6px 0">ده بيغيّر كلمة سرك إنت بس، ومحدش تاني بيتأثر.</div><div class="mut">اسم المستخدم بتاعك: <b dir="ltr">'+esc(ME.username||"—")+'</b></div><div style="height:8px"></div><div class="pw"><input id="pw0" type="password" placeholder="كلمة السر الحالية" autocomplete="current-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div><div class="pw"><input id="pw1" type="password" placeholder="كلمة السر الجديدة (8 حروف على الأقل)" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div><div class="pw"><input id="pw2" type="password" placeholder="اكتب الجديدة تاني"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'+(PWMSG?'<div class="al">'+esc(PWMSG)+'</div>':"")+'<button class="btn g" onclick="doPw()">حفظ كلمة السر الجديدة</button><div class="mut" style="margin-top:8px">'+(cu?'الحساب المفتوح: <span dir="ltr">'+esc(cu.email||"")+'</span>':"")+'</div></div>'}
+function doPw1(){var n=$("pw1").value,c=$("pw2").value,cu=auth.currentUser;PWMSG="";
+  if(!cu){PWMSG="مفيش حساب مفتوح";draw();return}
+  if(!n||n.length<8){PWMSG="كلمة السر الجديدة لازم 8 حروف على الأقل";draw();return}
+  if(n!==c){PWMSG="الجديدة واللي جنبها مش زي بعض";draw();return}
+  cu.updatePassword(n).then(function(){return MCS?db.doc("users/"+ME.uid).update({mustChange:false}):null})
+    .then(function(){MCS=false;ME.mustChange=false;setWeak(false);PWMSG="";alert("اتغيرت كلمة السر. أهلاً بيك");draw()})
+    .catch(function(e){var c2=(e&&e.code)||"";PWMSG=(c2=="auth/requires-recent-login")?"الحساب محتاج دخول تاني: اخرج وادخل تاني بنفس الكلمة المؤقتة":"فشل: "+(c2||(e&&e.message)||"");draw()})}
+function doPw(){var o=$("pw0").value,n=$("pw1").value,c=$("pw2").value,cu=auth.currentUser;PWMSG="";
+  if(!cu){PWMSG="مفيش حساب مفتوح";draw();return}
+  if(!o||!n){PWMSG="اكتب كلمة السر الحالية والجديدة";draw();return}
+  if(n.length<8){PWMSG="كلمة السر الجديدة لازم 8 حروف على الأقل";draw();return}
+  if(n!==c){PWMSG="الجديدة واللي جنبها مش زي بعض";draw();return}
+  if(n===o){PWMSG="الجديدة زي القديمة. اختار واحدة تانية";draw();return}
+  cu.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(cu.email,o))
+    .then(function(){return cu.updatePassword(n)})
+    .then(function(){setWeak(false);PWMSG="";alert("اتغيرت كلمة السر بتاعتك")})
+    .catch(function(e){var c2=(e&&e.code)||"";PWMSG=(c2=="auth/wrong-password"||c2=="auth/invalid-credential")?"كلمة السر الحالية غلط":"فشل: "+(c2||(e&&e.message)||"");draw()})}
+function resetPw(id){var u=USERS.filter(function(x){return x.uid==id})[0];if(!u)return;
+  if(!u.username){alert("الحساب ده ملوش اسم مستخدم محفوظ. احذفه واعمله من جديد");return}
+  if(String(u.username).indexOf("@")>0){alert("الحساب ده بإيميل حقيقي. خليه يضغط نسيت كلمة السر");return}
+  pwrAsk(u)}
+var PWRU=null;
+function pwrAsk(u){pwrClose();PWRU=u;
+  var d=document.createElement("div");d.id="pwrBox";
+  d.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px";
+  d.innerHTML='<div class="card" style="max-width:380px;width:100%;margin:0"><b>كلمة سر جديدة لـ '+esc(u.name)+'</b><div class="mut" style="margin:6px 0">أول ما يدخل هيتطلب منه يغيّرها لكلمة بتاعته.</div><div class="pw"><input id="rpw" type="password" placeholder="كلمة السر (8 حروف على الأقل)" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">\ud83d\udc41</button></div><button class="btn g" onclick="pwrGo()">حفظ</button> <button class="btn s" onclick="pwrClose()">إلغاء</button></div>';
+  document.body.appendChild(d);setTimeout(function(){var e=$("rpw");if(e)e.focus()},60)}
+function pwrClose(){var d=$("pwrBox");if(d)d.parentNode.removeChild(d)}
+function pwrGo(){var e=$("rpw"),pw=e?e.value:"",u=PWRU;if(!u){pwrClose();return}
+  if(!pw||pw.length<8){alert("كلمة السر قصيرة");return}
+  pwrClose();
+  setPwFor(u,pw,true).then(function(){alert("تم. كلمة السر الجديدة شغالة، وأول ما يدخل هيتطلب منه يغيّرها لكلمة بتاعته.")}).catch(function(e2){var c=(e2&&(e2.code||e2.message))||"";alert(c=="auth/max-versions"?"وصل لآخر نسخة. احذفه وأضفه من جديد":"فشل: "+c)})}
+var ROU=null,RS={role:"",line:"",stop:""};
+function roleAsk(id){roleClose();var u=(id&&typeof id=="object")?id:(USERS||[]).filter(function(x){return x.uid==id})[0];if(!u)return;ROU=u;RS={role:u.role||"eng",line:u.line||"",stop:u.stop||"",title:u.title||""};
+  var d=document.createElement("div");d.id="roleBox";
+  d.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px";
+  d.innerHTML='<div class="card" style="max-width:400px;width:100%;margin:0" id="roleInner"></div>';
+  document.body.appendChild(d);roleDraw()}
+function roleDraw(){var e=$("roleInner");if(!e)return;e.innerHTML=roleBody()}
+function roleBody(){var u=ROU,ids=lids(),roles=(ME.role=="admin"?["eng","driver","sup","mgr","admin"]:["eng","driver","sup"]);
+  var h='<b>تعديل دور '+esc(u.name)+'</b><div class="mut" style="margin:6px 0">بيتغيّر مستند المستخدم بس. الحساب نفسه وكلمة السر ما بيتغيروش.</div>'
+   +'<div class="mut" style="margin:8px 0 4px">المسمى الوظيفي (للعرض بس — مش بيغيّر الصلاحيات)</div><input id="rtitle" placeholder="مثال: HR، إداري، محاسب" value="'+esc(RS.title||"")+'" oninput="RS.title=this.value">'
+   +'<select onchange="roleSet(\'role\',this.value)">'+roles.map(function(r){return'<option value="'+r+'"'+(RS.role==r?" selected":"")+'>'+RN[r]+'</option>'}).join("")+'</select>';
+  if(RS.role=="eng"||RS.role=="driver")h+='<select onchange="roleSet(\'line\',this.value)"><option value="">اختار الخط</option>'+ids.map(function(i){return'<option value="'+i+'"'+(RS.line==i?" selected":"")+'>'+esc(LINES[i].name)+'</option>'}).join("")+'</select>';
+  if(RS.role=="eng"&&RS.line)h+='<select onchange="roleSet(\'stop\',this.value)"><option value="">اختار المحطة</option>'+stopsBase(RS.line).map(function(s){return'<option value="'+s.id+'"'+(RS.stop==s.id?" selected":"")+'>'+esc(s.n)+'</option>'}).join("")+'</select>';
+  h+='<button class="btn g" onclick="roleGo()">حفظ الدور</button> <button class="btn s" onclick="roleClose()">إلغاء</button>';
+  return h}
+function roleSet(k,v){RS[k]=v;if(k=="line")RS.stop="";roleDraw()}
+function roleGo(){var u=ROU;if(!u){roleClose();return}
+  if(!canMng(u)){alert("مش مسموح تعدّل الدور ده");return}
+  if((RS.role=="eng"||RS.role=="driver")&&!RS.line){alert("اختار الخط");return}
+  if(RS.role=="eng"&&!RS.stop){alert("اختار المحطة");return}
+  var o={role:RS.role,line:(RS.role=="eng"||RS.role=="driver")?RS.line:"",stop:RS.role=="eng"?RS.stop:"",title:String(RS.title||"").trim()},nm=RN[RS.role];
+  roleClose();
+  db.doc("users/"+u.uid).update(o).then(function(){alert("بقى "+nm+". لازم يعمل refresh أو يدخل تاني عشان تفتح شاشته الجديدة.")}).catch(function(e){alert("فشل: "+((e&&(e.code||e.message))||""))})}
+function roleClose(){var d=$("roleBox");if(d)d.parentNode.removeChild(d)}
+function addLine(){var n=$("nl").value.trim();if(!n)return;var id=sid();db.doc("lines/"+id).set({name:/^خط/.test(n)?n:"خط "+n,stops:[]}).then(function(){SEL=id;draw()})}
+/* ---------- استيراد ---------- */
+var IMP={busy:false,creds:[],log:[]};
+function ilog(m){IMP.log.push(m);var e=$("implog");if(e)e.textContent=IMP.log.join("\n")+"\n"}
+function gen(){var c="abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789",s="",a=new Uint32Array(10),i;crypto.getRandomValues(a);for(i=0;i<10;i++)s+=c[a[i]%c.length];return s}
+function impFile(el){var f=el.files[0];if(!f)return;var r=new FileReader();r.onload=function(){$("imt").value=r.result.replace(/^\ufeff/,"")};r.readAsText(f,"utf-8")}
+function impV(){
+  return'<div class="card"><b>استيراد خطوط ومستخدمين</b><div class="mut" style="margin:6px 0">الصق جدول بالأعمدة: الخط , المحطة , الاسم , الموبايل , الدور (اختياري: eng أو driver). أو اختار ملف CSV.</div><div class="mut" style="margin-bottom:6px">اسم المستخدم هو رقم الموبايل زي الحسابات القديمة. كلمة السر بتتولد عشوائية لكل واحد لوحده، وبعد الاستيراد نزّل ملف بيانات الدخول وابعته لكل واحد كلمة سره.</div><textarea id="imt" rows="8" placeholder="عين شمس,المترو عين شمس,اسم المهندس,01012345678"></textarea><input type="file" id="imf" accept=".csv,.txt" onchange="impFile(this)"><button class="btn g" onclick="impGo()">ابدأ الاستيراد</button><div id="implog" class="mut" style="margin-top:8px;white-space:pre-wrap">'+esc(IMP.log.join("\n"))+'</div>'+(IMP.creds.length?'<button class="btn" onclick="impDl()">⬇️ تنزيل بيانات الدخول</button><div class="mut">الملف فيه اسم كل واحد وخطه واسم المستخدم بتاعه وكلمة السر بتاعته.</div>':"")+'</div>'}
+function impDl(){var t="\ufeff"+[["الاسم","الخط","اسم المستخدم","كلمة السر"]].concat(IMP.creds).map(function(a){return a.join(",")}).join("\n"),b=new Blob([t],{type:"text/csv;charset=utf-8"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="logins.csv";document.body.appendChild(a);a.click();a.remove()}
+/* ---------- كلمة سر لكل واحد لوحده ---------- */
+function secOut(){var a2=sec();return a2.auth().currentUser?a2.auth().signOut():Promise.resolve()}
+function vEm(b,v){return v<=1?b+"@bus.local":b+".v"+v+"@bus.local"}
+function claim(user,pw,hint,noTry){
+  var b=uname(user),a2=sec(),h=hint?Math.max(1,Math.min(6,hint)):0;
+  var tries=h?[h]:[1],start=h?Math.min(6,h)+1:1;
+  function tryIn(k){
+    if(k>=tries.length)return Promise.resolve(null);
+    return a2.auth().signInWithEmailAndPassword(vEm(b,tries[k]),pw)
+      .then(function(c){return{uid:c.user.uid,ver:tries[k],reused:true}})
+      .catch(function(e){var c=e.code;if(c=="auth/wrong-password"||c=="auth/invalid-credential"||c=="auth/user-not-found")return tryIn(k+1);throw e});
+  }
+  function mk(v){
+    if(v>6)return Promise.reject({code:"auth/max-versions"});
+    return a2.auth().createUserWithEmailAndPassword(vEm(b,v),pw)
+      .then(function(c){return{uid:c.user.uid,ver:v,reused:false}})
+      .catch(function(e){if(e.code=="auth/email-already-in-use")return mk(v+1);throw e});
+  }
+  var p0=noTry?Promise.resolve(null):secOut().then(function(){return tryIn(0)});
+  return p0.then(function(r){return r||mk(start)}).then(function(r){return secOut().then(function(){return r})});
+}
+function setPwFor(u,pw,force){
+  return claim(u.username,pw,u.ver||1,true).then(function(r){
+    var d=Object.assign({},u);delete d.uid;d.ver=r.ver;d.username=uname(u.username);if(force)d.mustChange=true;
+    return db.doc("users/"+r.uid).set(d).then(function(){if(r.uid!=u.uid)return db.doc("users/"+u.uid).delete()}).then(function(){return r});
+  });
+}
+function csvDl(name,head,rows){var t="\ufeff"+[head].concat(rows).map(function(a){return a.join(",")}).join("\n"),b=new Blob([t],{type:"text/csv;charset=utf-8"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove()}
+var BW={run:false,stop:false,rows:[],log:[],prog:"",ok:0,skip:0,fail:0,total:0};
+function bwlog(m){BW.log.push(m);var e=$("bwlog");if(e)e.textContent=BW.log.join("\n")}
+function bwprog(m){BW.prog=m;var e=$("bwprog");if(e)e.textContent=m}
+function bwCand(){var seen={},out=[];(USERS||[]).forEach(function(u){if(!u.uid||u.uid==ME.uid)return;if(!u.username)return;var k=uname(u.username);if(!k||k.indexOf("@")>=0)return;if(seen[k])return;seen[k]=1;out.push(Object.assign({},u,{username:k}))});return out}
+function bwV(){var n=bwCand().length;
+  return'<div class="card"><b>🔐 كلمة سر للكل</b><div class="mut" style="margin:6px 0">طريقتين، اختار واحدة. الاتنين بيحطوا كلمة سر مؤقتة، وأول ما أي واحد يدخل التطبيق هيقف عنده عند شاشة تغيير كلمة السر ومش هيفتح له أي شاشة تانية لحد ما يحط كلمة بتاعته.</div>'
+  +'<div class="mut" style="margin:10px 0 4px"><b>١) كلمة سر واحدة</b> تكتبها انت وكل الناس تاخدها.</div>'
+  +'<div class="pw"><input id="bwp1" type="password" placeholder="كلمة السر الموحدة (8 حروف على الأقل)" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'
+  +'<div class="pw"><input id="bwp2" type="password" placeholder="اكتبها تاني" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'
+  +'<button class="btn g" onclick="bwGo()">🔐 كلمة سر واحدة للكل ('+n+')</button>'
+  +'<div class="mut" style="margin:12px 0 4px"><b>٢) آخر ٦ أرقام من رقم كل واحد</b> — كل واحد كلمة سره من موبايله، وأسهل في التوزيع. (Firebase بيرفض كلمة سر أقل من ٦ حروف، فـ٤ أرقام لوحدها مش بتنفع.)</div>'
+  +'<button class="btn o" onclick="bwGo4()">🔢 آخر ٦ أرقام من رقم كل واحد ('+n+')</button>'
+  +'<button class="btn s" onclick="bwStop()">وقف</button>'
+  +'<div class="mut" style="margin-top:8px">هيتغير '+n+' حساب. الحساب اللي إنت فاتح بيه مش هيتغير — غيّر كلمتك من «تغيير كلمة السر».</div>'
+  +'<div id="bwprog" class="mut" style="margin-top:8px;font-weight:700">'+esc(BW.prog)+'</div><div id="bwlog" class="mut" style="margin-top:4px;white-space:pre-wrap;max-height:220px;overflow:auto">'+esc(BW.log.join("\n"))+'</div>'+(BW.rows.length?'<button class="btn" onclick="bwDl()">⬇️ تنزيل ملف كلمات السر</button> <button class="btn" onclick="bwChk()">✅ اتأكد إن كلمات السر شغالة ('+BW.rows.length+')</button>':"")+'</div>'}
+function bwGo(){
+  if(BW.run)return;
+  var p1=$("bwp1").value,p2=$("bwp2").value;
+  if(!p1||p1.length<8){alert("كلمة السر لازم 8 حروف على الأقل");return}
+  if(p1!==p2){alert("الكلمتين مش زي بعض");return}
+  var L=bwCand();if(!L.length){alert("مفيش مستخدمين تغيّرلهم");return}
+  if(!confirm("هتتحط نفس كلمة السر ("+p1+") لـ "+L.length+" مستخدم.\n\nأي حد فاتح التطبيق دلوقتي هيتقفل ويدخل بالكلمة دي، وأول ما يدخل هيتطلب منه يغيّرها لكلمة بتاعته.\n\nتكمل؟"))return;
+  bwRun(function(){return p1},"كلمة سر واحدة");}
+function bwGo4(){
+  if(BW.run)return;
+  var L=bwCand();if(!L.length){alert("مفيش مستخدمين تغيّرلهم");return}
+  if(!confirm("هتتحط لكل واحد كلمة سر = آخر ٦ أرقام من رقم موبايله.\n\nمثال: 01000000001 ← 000001\n\nأي حد فاتح التطبيق دلوقتي هيتقفل، وأول ما يدخل هيتطلب منه يغيّرها لكلمة بتاعته.\n\nتكمل؟"))return;
+  bwRun(function(u){return String(u.username||"").replace(/\D/g,"").slice(-6)},"آخر ٦ أرقام من رقم كل واحد");}
+function bwRun(pwFn,label){
+  var L=bwCand();
+  BW.run=true;BW.stop=false;BW.rows=[];BW.log=[];BW.prog="";BW.ok=0;BW.skip=0;BW.fail=0;BW.total=L.length;
+  bwlog("بدأنا: "+L.length+" حساب — "+label);
+  var i=0;
+  function step(){
+    if(BW.stop){BW.run=false;bwprog("");bwlog("اتوقف عند "+i+" من "+L.length);draw();return}
+    if(i>=L.length){BW.run=false;bwprog("خلص "+L.length+" من "+L.length);bwlog("خلص: "+BW.ok+" اتغيرت، "+BW.fail+" فشل");draw();if(BW.rows.length)setTimeout(bwDl,600);return}
+    var u=L[i++];bwprog(i+" من "+L.length+" — "+u.name);
+    var pw=pwFn(u);
+    if(!pw||pw.length<6){BW.fail++;bwlog("✗ "+u.name+" — رقمه مفيهوش ٦ أرقام");return new Promise(function(r){setTimeout(r,60)}).then(step)}
+    return setPwFor(u,pw,true).then(function(r){
+      var em=vEm(uname(u.username),r.ver);BW.ok++;BW.rows.push([u.name,(LINES[u.line]&&LINES[u.line].name)||"",u.username,pw,em]);bwlog("✓ "+u.name+" → "+u.username+" · "+pw);
+      var dup=(USERS||[]).filter(function(x){return sameU(x.username,u.username)&&x.uid!=u.uid&&x.uid!=r.uid});
+      return Promise.all(dup.map(function(x){return db.doc("users/"+x.uid).delete()}));
+    }).catch(function(e){
+      var c=(e&&(e.code||e.message))||"";
+      if(c=="auth/too-many-requests"){BW.run=false;bwprog("");bwlog("Firebase وقف الطلبات مؤقتاً. استنى شوية واضغط الزرار تاني — اللي خلص هيتعمل له كلمة سر جديدة تانية، فخد آخر ملف بس.");draw();return}
+      if(c=="auth/max-versions"){BW.fail++;bwlog("✗ "+u.name+" — وصل لآخر نسخة، لازم تحذفه وتضيفه من جديد")}
+      else{BW.fail++;bwlog("✗ "+u.name+" ("+c+")")}
+    }).then(function(){if(!BW.run)return;return new Promise(function(res){setTimeout(res,200)}).then(step)})
+  }
+  step();
+}
+function bwStop(){if(BW.run){BW.stop=true;bwlog("هيقف بعد الحساب اللي شغال…")}}
+function bwDl(){csvDl("logins.csv",["الاسم","الخط","اسم المستخدم","كلمة السر"],BW.rows.map(function(r){return r.slice(0,4)}))}
+function bwChk(){
+  if(BW.run)return;
+  if(!BW.rows.length){alert("مفيش كلمات سر من آخر مرة");return}
+  if(!confirm("هجرّب الدخول بكل كلمة سر من آخر مرة وأتأكد إنها شغالة ("+BW.rows.length+" حساب). مش بيغيّر أي حاجة ومش بيأثر على جلستك. تكمل؟"))return;
+  BW.run=true;BW.stop=false;BW.ok=0;BW.fail=0;BW.total=BW.rows.length;BW.prog="";BW.log=[];
+  bwlog("بنتأكد من "+BW.rows.length+" كلمة سر…");
+  var i=0;
+  function step(){
+    if(BW.stop){BW.run=false;bwprog("");bwlog("اتوقف الفحص عند "+i+" من "+BW.rows.length);draw();return}
+    if(i>=BW.rows.length){BW.run=false;bwprog("خلص الفحص "+BW.rows.length+" من "+BW.rows.length);bwlog("الفحص: "+BW.ok+" شغالة، "+BW.fail+" مش شغالة");draw();return}
+    var r=BW.rows[i++],em=r[4]||vEm(uname(r[2]),1);bwprog(i+" من "+BW.rows.length+" — "+r[0]);
+    return sec().auth().signInWithEmailAndPassword(em,r[3]).then(function(){return secOut()}).then(function(){
+      BW.ok++;bwlog("✓ "+r[0]+" — "+"\u2066"+em+"\u2069");
+    }).catch(function(e){
+      var c=(e&&(e.code||e.message))||"";
+      if(c=="auth/too-many-requests"){BW.run=false;bwprog("");bwlog("Firebase وقف الطلبات مؤقتاً. استنى شوية وابدأ الفحص تاني.");draw();return}
+      BW.fail++;bwlog("✗ "+r[0]+" — "+"\u2066"+em+"\u2069"+" ("+c+")");
+    }).then(function(){if(!BW.run)return;return new Promise(function(res){setTimeout(res,150)}).then(step)});
+  }
+  step();
+}
+function impGo(){
+  if(IMP.busy)return;var raw=$("imt").value.trim();if(!raw){alert("الصق البيانات الأول");return}
+  var rows=raw.split(/\r?\n/).map(function(l){return l.split(/[,\t]/).map(function(x){return x.trim().replace(/^\ufeff/,"")})}).filter(function(r){return r.length>=4&&r[0]});
+  if(rows.length&&/^(line|الخط)$/i.test(rows[0][0]))rows.shift();
+  var plan={},order=[];function LN(x){return/^خط/.test(x)?x:"خط "+x}
+  rows.forEach(function(r){var ln=LN(r[0]);if(!plan[ln]){plan[ln]=[];order.push(ln)}if(r[4]!="driver"&&r[1]&&plan[ln].indexOf(r[1])<0)plan[ln].push(r[1])});
+  if(!confirm("هيتعمل/يتحدّث "+order.length+" خط، و"+rows.length+" مستخدم. تكمل؟"))return;
+  IMP.busy=true;IMP.creds=[];IMP.log=[];$("implog").textContent="";
+  var ids={},sm={},b=db.batch();
+  order.forEach(function(ln){var id=lids().filter(function(i){return LINES[i].name==ln})[0]||sid(),old=LINES[id]?LINES[id].stops.slice():[];ids[ln]=id;sm[ln]={};old.forEach(function(s){sm[ln][s.n]=s.id});
+    plan[ln].forEach(function(n){if(!sm[ln][n]){var x=sid();sm[ln][n]=x;old.push({id:x,n:n})}});b.set(db.doc("lines/"+id),{name:ln,stops:old},{merge:true})});
+  var i=0,seen={};
+  function nx(){
+    if(i>=rows.length){IMP.busy=false;ilog("خلص. اتعمل "+IMP.creds.length+" حساب");draw();if(IMP.creds.length)setTimeout(impDl,600);return}
+    var r=rows[i++],ln=LN(r[0]),role=r[4]=="driver"?"driver":"eng",ph=uname(r[3]||"");
+    if(!ph){ilog("تخطي (من غير موبايل): "+r[2]);return nx()}
+    if(seen[ph]){ilog("• "+r[2]+" — الرقم "+ph+" مكرر في الجدول، اتخطى");return nx()}
+    seen[ph]=1;
+    if(ph.length!=11)ilog("⚠ "+r[2]+" — الرقم "+ph+" ("+ph.length+" رقم) راجعه");
+    var wa=ph.charAt(0)=="0"?"20"+ph.slice(1):ph,pw=gen();
+    var ex=(USERS||[]).filter(function(x){return sameU(x.username,ph)})[0];
+    return claim(ph,pw,ex?(ex.ver||1):0,true).then(function(res){
+      var doc={name:r[2],role:role,line:ids[ln],stop:role=="eng"?(sm[ln][r[1]]||""):"",phone:wa,active:true,ver:res.ver,username:ph,mustChange:true};
+      var dup=(USERS||[]).filter(function(x){return sameU(x.username,ph)&&x.uid!=res.uid});
+      return db.doc("users/"+res.uid).set(doc).then(function(){return Promise.all(dup.map(function(x){return db.doc("users/"+x.uid).delete()}))})
+        .then(function(){IMP.creds.push([r[2],ln,ph,pw]);ilog("✓ "+r[2]+" → "+ph)});
+    }).catch(function(e){ilog("✗ "+r[2]+" ("+(e.code||e.message)+")")}).then(nx)
+  }
+  b.commit().then(function(){ilog("اتحفظت الخطوط والمحطات");nx()}).catch(function(e){IMP.busy=false;ilog("فشل حفظ الخطوط: "+(e.code||e.message));draw()})
+}
+function tabs(){var n=Object.keys(LINES).filter(function(i){return alerts(i).length}).length,t;
+  var m=["mon","📊 المتابعة"+(n?" ("+n+")":"")];
+  if(isM())t=[m,["map","🗺️ الخريطة"],["rep","📑 التقرير"],["users","👥 المستخدمين"],["lines","🧭 الخطوط"],["imp","📥 استيراد"]];
+  else if(ME.role=="sup")t=[m,["map","🗺️ الخريطة"],["rep","📑 التقرير"]];
+  else t=[[ME.role,ME.role=="driver"?"🧑‍✈️ السائق":"👷 المهندس"]];
+  t.push(["pw","🔑 كلمة السر"]);t.push(["out","🚪 خروج"]);
+  $("tabs").innerHTML=t.map(function(x){return'<button class="'+(R==x[0]?"on":"")+'" onclick="'+(x[0]=="out"?"logout()":x[0]=="pw"?"R=&quot;pw&quot;;draw()":"R=&quot;"+x[0]+"&quot;;draw()")+'">'+x[1]+'</button>'}).join("")}
+function draw(){
+  if(AS=="load"){$("tabs").innerHTML="";$("v").innerHTML='<div class="card mut">جاري التحميل...</div>';showMap(false);return}
+  if(AS=="out"){$("tabs").innerHTML="";showMap(false);$("who").textContent="";
+    if(SETUP)$("v").innerHTML='<div class="card"><b>إنشاء حساب System Admin</b><div class="mut">ده بيتعمل مرة واحدة بس. اعمله فوراً بنفسك.</div><div style="height:8px"></div><input id="bn" value="System Admin" placeholder="الاسم"><input id="bu" value="sysadmin" placeholder="اسم المستخدم"><div class="pw"><input id="bp" type="password" placeholder="كلمة السر (8 حروف على الأقل)"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'+(LE?'<div class="al">'+LE+'</div>':"")+'<button class="btn g" onclick="doBoot()">إنشاء</button><button class="btn s" onclick="SETUP=false;LE=\'\';draw()">رجوع</button></div>';
+    else $("v").innerHTML='<div class="card"><b>تسجيل الدخول</b><div style="height:8px"></div><input id="lu" placeholder="اسم المستخدم" autocomplete="username"><div class="pw"><input id="lp" type="password" placeholder="كلمة السر" autocomplete="current-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'+(LE?'<div class="al">'+LE+'</div>':"")+'<button class="btn" onclick="doLogin()">دخول</button><div class="mut" style="margin-top:12px"><a href="#" onclick="forgot();return false">نسيت كلمة السر؟</a> · <a href="#" onclick="SETUP=true;LE=\'\';draw();return false">أول مرة؟ إنشاء حساب System Admin</a></div></div>';return}
+  if(AS=="noprof"){$("tabs").innerHTML="";showMap(false);$("v").innerHTML='<div class="card"><b>حسابك مش متفعّل</b><div class="mut" style="margin:8px 0">السبب: '+esc(DBG.w||"")+'</div><div class="mut">الإيميل: <span dir="ltr">'+esc(DBG.e||"")+'</span></div><div class="mut">الـUID بتاع الحساب ده (لازم يبقى هو نفس اسم المستند في users):</div><div dir="ltr" style="word-break:break-all;font-weight:700;margin:6px 0">'+esc(DBG.u||"")+'</div><button class="btn" onclick="cpUid()">نسخ الـUID</button><button class="btn s" onclick="logout()">خروج</button></div>';return}
+  var a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&$("v").contains(a))return;
+  $("who").textContent="· "+ME.name;tabs();
+  if(ME.mustChange){$("tabs").innerHTML='<button onclick="logout()">🚪 خروج</button>';$("v").innerHTML=pwV(true);showMap(false);return}
+  var v=R=="pw"?pwV():ME.role=="driver"?driverV():ME.role=="eng"?engV():R=="map"?mapV():R=="users"&&isM()?usersV():R=="lines"&&isM()?linesV():R=="rep"&&canRep()?repV():R=="imp"&&isM()?impV():monV();
+  $("v").innerHTML=v;
+  if(ME.role=="eng")updMap(ME.line,ME.stop);else if(R=="map")updMap(SEL||lids()[0]);else showMap(false);
+  tick()}
+setInterval(function(){if(AS!="in")return;if(ME.role=="driver")tick();else if(R=="mon")draw()},1000);
+draw();
+</script>
+</body>
+</html>
