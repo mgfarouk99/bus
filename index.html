@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <title>ERC Transportation</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- PWA: manifest + icons (adds "إضافة إلى الشاشة الرئيسية") -->
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#2563eb">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ERC Transportation">
 <style>
 :root{--bg:#f5f6f8;--card:#fff;--tx:#1a1d21;--mut:#6b7280;--bd:#e2e5ea;--ok:#16a34a;--warn:#d97706;--bad:#dc2626;--pri:#2563eb}
 @media (prefers-color-scheme:dark){:root{--bg:#111317;--card:#1b1e24;--tx:#eef0f3;--mut:#9aa1ad;--bd:#2c3038;--pri:#60a5fa;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171;color-scheme:dark}}
@@ -764,5 +772,6 @@ function draw(){
 setInterval(function(){if(AS!="in")return;if(ME.role=="driver")tick();else if(R=="mon")draw()},1000);
 draw();
 </script>
+<script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(function(){})})}</script>
 </body>
 </html>
