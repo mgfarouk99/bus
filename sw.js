@@ -9,9 +9,7 @@ var SHELL = [
   './index.html',
   './index-map.html',
   './manifest.json',
-  './icon-192.png',
-  './icon-512.png',
-  './icon-maskable-512.png'
+  './icon.svg'
 ];
 /* anything matching this is live data or third party: never touched */
 var NEVER = /(firebase|firestore|googleapis|gstatic|firebaseio|cdnjs|jsdelivr|unpkg|nominatim|openstreetmap|tile\.|basemaps)/i;
