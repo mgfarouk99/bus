@@ -300,8 +300,14 @@ function doBoot(){var n=$("bn").value.trim(),u=$("bu").value,p=$("bp").value;if(
     b.set(db.doc("config/setup"),{by:c.user.uid});return b.commit()})
   .then(function(){BOOT=false;SETUP=false;loadProfile(auth.currentUser)})
   .catch(function(e){BOOT=false;LE=why(e);auth.signOut();draw()})}
-function forgot(){var u=prompt("اكتب بريدك الإلكتروني اللي سجلت بيه");if(!u)return;if(u.indexOf("@")<0){alert("الحسابات اللي من غير بريد حقيقي مينفعش تتسترجع بنفسها. اطلب من المدير يعمللك حساب جديد.");return}
-  auth.sendPasswordResetEmail(u.trim()).then(function(){alert("اتبعتلك رسالة على الإيميل")}).catch(function(e){alert("فشل: "+e.code)})}
+function forgot(){
+  var el=$("lu"),u=el?String(el.value||"").trim():"";
+  if(u.indexOf("@")>0){
+    auth.sendPasswordResetEmail(u).then(function(){LE="";alert("اتبعتلك رسالة على "+u+" فيها لينك تغيير كلمة السر.")}).catch(function(e){alert("فشل: "+((e&&e.code)||""))});
+    return}
+  LE="حسابك بيدخل برقم الموبايل، مش بالإيميل. كلّم المدير وهو يعملك كلمة سر جديدة في دقيقة.";
+  draw();
+  var e2=$("lu");if(e2&&u)e2.value=u}
 function loadProfile(user){db.doc("users/"+user.uid).get().then(function(d){
   var w="";if(!d.exists)w="مفيش مستند باسم الـUID ده جوه collection اسمها users";else if(d.data().active===false)w="الحساب معطّل (active = false)";
   if(w){DBG={u:user.uid,e:user.email,w:w};AS="noprof";draw();return}
