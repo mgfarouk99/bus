@@ -51,6 +51,13 @@ a.btn{display:block;text-align:center;text-decoration:none}
 .dhead .dh{position:relative;font-size:12.5px;color:rgba(255,255,255,.72)}
 .dhead .dt{position:relative;font-size:17px;font-weight:700;margin-top:2px}
 .dhead .dc{position:relative;font-size:32px;font-weight:800;letter-spacing:.5px;margin-top:6px;direction:ltr;text-align:start}
+.uitem{border-bottom:1px solid var(--bd);padding:9px 0}
+.utop{display:flex;align-items:flex-start;gap:7px}.utop .pill{margin-top:1px}
+.utop .pill{flex:none;font-weight:700}
+.utop b{flex:1;min-width:0;font-size:13.5px;line-height:1.4;word-break:break-word}
+.usub{font-size:11.5px;color:var(--mut);margin-top:3px;line-height:1.45}
+.ubtn{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+.ubtn .btn{width:auto;margin:0;padding:6px 11px;font-size:12px}
 .dline{display:flex;align-items:center;gap:8px;margin-top:10px}
 .dline .dn{flex:1;min-width:0;font-weight:600;font-size:13.5px}
 .dline .dp{font-size:11.5px;color:var(--mut);font-weight:600;white-space:nowrap}
@@ -552,7 +559,9 @@ function usersRows(){
   var h='<div style="margin:6px 0"><b>المستخدمين ('+L.length+' من '+all.length+')</b>'+(USF.q||USF.line||USF.role?' <span class="mut">· فلتر شغال</span>':'')+'</div>';
   if(!L.length)h+='<div class="mut">مفيش نتائج. جرّب كلمة تانية أو شيل الفلتر.</div>';
   L.forEach(function(u){var st=(LINES[u.line]&&stopsOf(u.line).filter(function(s){return s.id==u.stop})[0])||{};
-    h+='<div class="row" style="margin-top:8px"><span><b>'+esc(u.name)+'</b> <span class="pill" style="background:'+roleCol(u.role)+'">'+RN[u.role]+'</span>'+(u.title?' <span class="mut">('+esc(u.title)+')</span>':"")+(u.role=="eng"?' <span class="mut">· '+kmOr(engKm(u))+'</span>':"")+' <span class="mut">'+(LINES[u.line]?"· "+esc(LINES[u.line].name):"")+(st.n?" · "+esc(st.n):"")+'</span></span>'+(canMng(u)?'<button class="btn s sm" onclick="resetPw(\''+u.uid+'\')">🔑</button> <button class="btn o sm" onclick="roleAsk(\''+u.uid+'\')">✏️ الدور</button> <button class="btn r sm" onclick="delUser(\''+u.uid+'\')">حذف</button>':"")+(canSupLine(u)?'<button class="btn o sm" onclick="lineAsk(\''+u.uid+'\')">✏️ الخط</button> <button class="btn r sm" onclick="delReq(\''+u.uid+'\')">🗑 طلب حذف</button>':"")+'</div>'});
+    var sub=[u.title?'('+esc(u.title)+')':'',(u.role=="eng"?kmOr(engKm(u)):''),(LINES[u.line]?esc(LINES[u.line].name):''),(st.n?esc(st.n):'')].filter(function(x){return x}).join(" · ");
+    var btns=(canMng(u)?'<button class="btn s sm" onclick="resetPw(\''+u.uid+'\')">🔑 كلمة سر</button> <button class="btn o sm" onclick="roleAsk(\''+u.uid+'\')">✏️ الدور</button> <button class="btn r sm" onclick="delUser(\''+u.uid+'\')">حذف</button>':"")+(canSupLine(u)?'<button class="btn o sm" onclick="lineAsk(\''+u.uid+'\')">✏️ الخط</button> <button class="btn r sm" onclick="delReq(\''+u.uid+'\')">🗑 طلب حذف</button>':"");
+    h+='<div class="uitem"><div class="utop"><span class="pill" style="background:'+roleCol(u.role)+'">'+RN[u.role]+'</span><b>'+esc(u.name)+'</b></div>'+(sub?'<div class="usub">'+sub+'</div>':"")+(btns?'<div class="ubtn">'+btns+'</div>':"")+'</div>'});
   return h}
 function usQ(v){USF.q=v;var b=$("usbox");if(b)b.innerHTML=usersRows()}
 function usSet(k,v){USF[k]=v;var b=$("usbox");if(b)b.innerHTML=usersRows()}
