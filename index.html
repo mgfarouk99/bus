@@ -540,13 +540,19 @@ function usMatch(u){
   if(qd){var ud=String(u.username||"").replace(/\D/g,""),pd=String(u.phone||"").replace(/\D/g,"");
     if(ud.indexOf(qd)>=0||pd.indexOf(qd)>=0)return true}
   return false}
+function roleCol(r){return r=="admin"||r=="mgr"?"var(--pri)":r=="sup"?"#7c3aed":r=="driver"?"var(--warn)":"var(--ok)"}
+function applyLocal(uid,o){
+  var u=(USERS||[]).filter(function(x){return x.uid==uid})[0];
+  if(u&&o)Object.keys(o).forEach(function(k){u[k]=o[k]});
+  var b=$("usbox");if(b)b.innerHTML=usersRows();
+  draw()}
 function usersRows(){
   var all=(USERS||[]).slice().sort(function(a,b){return String(a.name||"").localeCompare(String(b.name||""),"ar")});
   var L=all.filter(usMatch);
   var h='<div style="margin:6px 0"><b>المستخدمين ('+L.length+' من '+all.length+')</b>'+(USF.q||USF.line||USF.role?' <span class="mut">· فلتر شغال</span>':'')+'</div>';
   if(!L.length)h+='<div class="mut">مفيش نتائج. جرّب كلمة تانية أو شيل الفلتر.</div>';
   L.forEach(function(u){var st=(LINES[u.line]&&stopsOf(u.line).filter(function(s){return s.id==u.stop})[0])||{};
-    h+='<div class="row" style="margin-top:8px"><span>'+esc(u.name)+(u.title?' <span class="mut">('+esc(u.title)+')</span>':"")+(u.role=="eng"?' <span class="mut">· '+kmOr(engKm(u))+'</span>':"")+' <span class="mut">· '+RN[u.role]+(LINES[u.line]?" · "+esc(LINES[u.line].name):"")+(st.n?" · "+esc(st.n):"")+'</span></span>'+(canMng(u)?'<button class="btn s sm" onclick="resetPw(\''+u.uid+'\')">🔑</button> <button class="btn o sm" onclick="roleAsk(\''+u.uid+'\')">✏️ الدور</button> <button class="btn r sm" onclick="delUser(\''+u.uid+'\')">حذف</button>':"")+(canSupLine(u)?'<button class="btn o sm" onclick="lineAsk(\''+u.uid+'\')">✏️ الخط</button> <button class="btn r sm" onclick="delReq(\''+u.uid+'\')">🗑 طلب حذف</button>':"")+'</div>'});
+    h+='<div class="row" style="margin-top:8px"><span><b>'+esc(u.name)+'</b> <span class="pill" style="background:'+roleCol(u.role)+'">'+RN[u.role]+'</span>'+(u.title?' <span class="mut">('+esc(u.title)+')</span>':"")+(u.role=="eng"?' <span class="mut">· '+kmOr(engKm(u))+'</span>':"")+' <span class="mut">'+(LINES[u.line]?"· "+esc(LINES[u.line].name):"")+(st.n?" · "+esc(st.n):"")+'</span></span>'+(canMng(u)?'<button class="btn s sm" onclick="resetPw(\''+u.uid+'\')">🔑</button> <button class="btn o sm" onclick="roleAsk(\''+u.uid+'\')">✏️ الدور</button> <button class="btn r sm" onclick="delUser(\''+u.uid+'\')">حذف</button>':"")+(canSupLine(u)?'<button class="btn o sm" onclick="lineAsk(\''+u.uid+'\')">✏️ الخط</button> <button class="btn r sm" onclick="delReq(\''+u.uid+'\')">🗑 طلب حذف</button>':"")+'</div>'});
   return h}
 function usQ(v){USF.q=v;var b=$("usbox");if(b)b.innerHTML=usersRows()}
 function usSet(k,v){USF[k]=v;var b=$("usbox");if(b)b.innerHTML=usersRows()}
@@ -560,7 +566,7 @@ function lineAsk(id){var u=(USERS||[]).filter(function(x){return x.uid==id})[0];
 function lineClose(){var d=$("lineBox");if(d)d.parentNode.removeChild(d)}
 function lineGo(){var e=$("lnsel"),v=e?e.value:"",u=LNU;lineClose();if(!u||!v||v==u.line)return;
   var o={line:v};if(u.role=="eng"&&u.stop)o.stop="";
-  db.doc("users/"+u.uid).update(o).then(function(){alert("اتنقل على "+(LINES[v]||{}).name+". لازم يعمل refresh أو يدخل تاني.")}).catch(function(e2){alert("فشل: "+((e2&&(e2.code||e2.message))||""))})}
+  db.doc("users/"+u.uid).update(o).then(function(){applyLocal(u.uid,o);alert("اتنقل على "+(LINES[v]||{}).name+". ظاهر في القايمة على طول.")}).catch(function(e2){alert("فشل: "+((e2&&(e2.code||e2.message))||""))})}
 function delReq(id){var u=(USERS||[]).filter(function(x){return x.uid==id})[0];if(!u)return;
   if(!confirm("إرسال طلب حذف لـ "+u.name+" للمدير؟\n\nالحساب مش هيتحذف إلا لما المدير يوافق."))return;
   db.collection("deleteRequests").add({uid:u.uid,name:u.name||"",line:u.line||"",role:u.role||"",by:(ME&&ME.name)||"",byUid:(ME&&ME.uid)||"",at:Date.now(),status:"pending"})
@@ -827,13 +833,13 @@ function roleAsk(id){roleClose();var u=(id&&typeof id=="object")?id:(USERS||[]).
   document.body.appendChild(d);roleDraw()}
 function roleDraw(){var e=$("roleInner");if(!e)return;e.innerHTML=roleBody()}
 function roleBody(){var u=ROU,ids=lids(),roles=(ME.role=="admin"?["eng","driver","sup","mgr","admin"]:["eng","driver","sup"]);
-  var h='<b>تعديل دور '+esc(u.name)+'</b><div class="mut" style="margin:6px 0">الدور والمسمى بيتغيّروا في مستند المستخدم بس. الرقم لو اتغيّر، بيتعمل حساب جديد بنفس البيانات بكلمة سر مؤقتة.</div>'
-   +'<div class="mut" style="margin:8px 0 4px">المسمى الوظيفي (للعرض بس — مش بيغيّر الصلاحيات)</div><input id="rtitle" placeholder="مثال: HR، إداري، محاسب" value="'+esc(RS.title||"")+'" oninput="RS.title=this.value">'
-   +(String(u.username||"").indexOf("@")<0?'<div class="mut" style="margin:8px 0 4px">رقم الموبايل (اسم الدخول)</div><input id="rtel" type="tel" inputmode="numeric" value="'+esc(u.username||"")+'" placeholder="01xxxxxxxxx"><div class="mut" style="margin-top:-4px">ده الرقم اللي بتدخل بيه. لو غيّرته، هيتعمل حساب جديد بنفس الدور والخط بكلمة سر مؤقتة، وتدخل بيها مرة واحدة وتغيّرها.</div>':"")
-   +'<select onchange="roleSet(\'role\',this.value)">'+roles.map(function(r){return'<option value="'+r+'"'+(RS.role==r?" selected":"")+'>'+RN[r]+'</option>'}).join("")+'</select>';
+  var h='<b>تعديل '+esc(u.name)+'</b><div class="mut" style="margin:6px 0">الدور هو الصلاحيات. المسمى الوظيفي للعرض بس ومش بيغيّر حاجة.</div>'
+   +'<div class="mut" style="margin:8px 0 4px"><b>الدور (الصلاحيات)</b></div><select onchange="roleSet(\'role\',this.value)">'+roles.map(function(r){return'<option value="'+r+'"'+(RS.role==r?" selected":"")+'>'+RN[r]+'</option>'}).join("")+'</select>';
   if(RS.role=="eng"||RS.role=="driver")h+='<select onchange="roleSet(\'line\',this.value)"><option value="">اختار الخط</option>'+ids.map(function(i){return'<option value="'+i+'"'+(RS.line==i?" selected":"")+'>'+esc(LINES[i].name)+'</option>'}).join("")+'</select>';
   if(RS.role=="eng"&&RS.line)h+='<select onchange="roleSet(\'stop\',this.value)"><option value="">اختار المحطة</option>'+stopsBase(RS.line).map(function(s){return'<option value="'+s.id+'"'+(RS.stop==s.id?" selected":"")+'>'+esc(s.n)+'</option>'}).join("")+'</select>';
-  h+='<button class="btn g" onclick="roleGo()">حفظ الدور</button> <button class="btn s" onclick="roleClose()">إلغاء</button>';
+  h+='<div class="mut" style="margin:8px 0 4px">المسمى الوظيفي (للعرض بس)</div><input id="rtitle" placeholder="مثال: HR، إداري، محاسب" value="'+esc(RS.title||"")+'" oninput="RS.title=this.value">'
+   +(String(u.username||"").indexOf("@")<0?'<div class="mut" style="margin:8px 0 4px">رقم الموبايل (اسم الدخول)</div><input id="rtel" type="tel" inputmode="numeric" value="'+esc(u.username||"")+'" placeholder="01xxxxxxxxx"><div class="mut" style="margin-top:-4px">ده الرقم اللي بتدخل بيه. لو غيّرته، هيتعمل حساب جديد بنفس الدور والخط بكلمة سر مؤقتة، وتدخل بيها مرة واحدة وتغيّرها.</div>':"")
+   +'<button class="btn g" onclick="roleGo()">حفظ</button> <button class="btn s" onclick="roleClose()">إلغاء</button>';
   return h}
 function roleSet(k,v){RS[k]=v;if(k=="line")RS.stop="";roleDraw()}
 function roleGo(){var u=ROU;if(!u){roleClose();return}
@@ -849,7 +855,10 @@ function roleGo(){var u=ROU;if(!u){roleClose();return}
   }
   roleClose();
   if(newU)return movePhone(u,newU,o);
-  db.doc("users/"+u.uid).update(o).then(function(){alert("بقى "+nm+". لازم يعمل refresh أو يدخل تاني عشان تفتح شاشته الجديدة.")}).catch(function(e){alert("فشل: "+((e&&(e.code||e.message))||""))})}
+  db.doc("users/"+u.uid).update(o).then(function(){
+    applyLocal(u.uid,o);
+    alert("اتحفظ. الدور بقى: "+nm+"\n\nظاهر في القايمة على طول. صاحب الحساب يشيل التطبيق من الخلفية ويفتحه تاني عشان تفتح شاشته الجديدة.")
+  }).catch(function(e){alert("فشل: "+((e&&(e.code||e.message))||""))})}
 function roleClose(){var d=$("roleBox");if(d)d.parentNode.removeChild(d)}
 function movePhone(u,newU,o){
   var pw=gen();
@@ -865,6 +874,7 @@ function movePhone(u,newU,o){
       return Promise.all(dup.map(function(x){return db.doc("users/"+x.uid).delete()}));
     }).then(function(){return pw});
   }).then(function(pw2){
+    applyLocal(u.uid,Object.assign({},o,{username:uname(newU)}));
     alert("اتغيّر الرقم لـ "+newU+".\n\nكلمة سر مؤقتة: "+pw2+"\n\nقولها لـ"+u.name+" — أول ما تدخل بيها، التطبيق هيطلب منها تحط كلمة سر بتاعتها.\n\nمن المرة الجاية تدخل بالرقم الجديد.")
   }).catch(function(e){alert("فشل تغيير الرقم: "+((e&&(e.code||e.message))||""))})}
 function addLine(){var n=$("nl").value.trim();if(!n)return;var id=sid();db.doc("lines/"+id).set({name:/^خط/.test(n)?n:"خط "+n,stops:[]}).then(function(){SEL=id;draw()})}
@@ -1048,7 +1058,7 @@ function draw(){
     if(SETUP)$("v").innerHTML='<div class="card"><b>إنشاء حساب System Admin</b><div class="mut">ده بيتعمل مرة واحدة بس. اعمله فوراً بنفسك.</div><div style="height:8px"></div><input id="bn" value="System Admin" placeholder="الاسم"><input id="bu" value="sysadmin" placeholder="اسم المستخدم"><div class="pw"><input id="bp" type="password" placeholder="كلمة السر (8 حروف على الأقل)"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'+(LE?'<div class="al">'+LE+'</div>':"")+'<button class="btn g" onclick="doBoot()">إنشاء</button><button class="btn s" onclick="SETUP=false;LE=\'\';draw()">رجوع</button></div>';
     else {document.body.classList.add("lg-on");$("v").innerHTML=lgV();return}}
   if(AS=="noprof"){$("tabs").innerHTML="";showMap(false);$("v").innerHTML='<div class="card"><b>حسابك مش متفعّل</b><div class="mut" style="margin:8px 0">السبب: '+esc(DBG.w||"")+'</div><div class="mut">الإيميل: <span dir="ltr">'+esc(DBG.e||"")+'</span></div><div class="mut">الـUID بتاع الحساب ده (لازم يبقى هو نفس اسم المستند في users):</div><div dir="ltr" style="word-break:break-all;font-weight:700;margin:6px 0">'+esc(DBG.u||"")+'</div><button class="btn" onclick="cpUid()">نسخ الـUID</button><button class="btn s" onclick="logout()">خروج</button></div>';return}
-  var a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&$("v").contains(a))return;
+  var a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&$("v").contains(a)){var lb=$("usbox");if(lb)lb.innerHTML=usersRows();return}
   $("who").textContent="· "+ME.name;tabs();
   if(ME.mustChange){$("tabs").innerHTML='<button onclick="logout()">🚪 خروج</button>';$("v").innerHTML=pwV(true);showMap(false);return}
   var v=R=="pw"?pwV():R=="dash"?dashV():ME.role=="driver"?driverV():ME.role=="eng"?engV():R=="map"?mapV():R=="users"&&canRep()?usersV():R=="lines"&&isM()?linesV():R=="rep"&&canRep()?repV():R=="imp"&&isM()?impV():monV();
