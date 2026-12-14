@@ -834,9 +834,11 @@ function xlSheets(){
   Object.keys(ACKR).forEach(function(k){var i=k.indexOf("|"),ln=k.slice(0,i),ts=k.slice(i+1);
     if(seen[ln+"|"+ts]||!LINES[ln])return;
     bl.push([ACKR[k].day||"",LINES[ln].name,ACKR[k].k||"","",ACKR[k].by||"",ACKR[k].at||""])});
+  var ek=engKmRows(),ekr=[["الخط","المهندس","المحطة","المسافة للشركة كم"]].concat(ek.map(function(r){return[r.lineName,r.name,r.stop,xnum(r.km)]}));
   return[{name:"التقرير",rows:d,widths:[16,12,9,26,10,10,10,10,10,9,9,8,26,7,11,11,22]},
          {name:"ملخص",rows:sum,widths:[16,14,12,12,22,14,11,11,28,16]},
-         {name:"البلاغات",rows:bl,widths:[12,16,14,12,18,12]}]}
+         {name:"البلاغات",rows:bl,widths:[12,16,14,12,18,12]},
+         {name:"مسافات المهندسين",rows:ekr,widths:[16,26,26,18]}]}
 function dlxlsx(){try{
   var b=xlsxBlob(xlSheets()),a=document.createElement("a");
   a.href=URL.createObjectURL(b);a.download="arrivals-"+RF.from+"_"+RF.to+".xlsx";
@@ -897,6 +899,14 @@ function repRows(only){var r=[];
       r.push({line:x.id,day:a.day||"",dir:"",st:"⚠️ بلاغ من غير سجل",km:"",arr:"",t:"",w:"",a:"",c:"",p:"",sk:0,late:(a.k||""),b:"",cin:"",cout:"",ack:ackTxt(a),orphan:1})});
   });
   return r}
+/* مسافة كل مهندس للشركة: من المحطة اللي بيركب منها */
+function engKmRows(){var out=[];
+  (USERS||[]).forEach(function(u){if(!u||u.role!="eng"||!u.line)return;var L=LINES[u.line];if(!L)return;
+    var s=stopsBase(u.line).filter(function(x){return x.id==u.stop})[0];
+    var k=s?stopKm(u.line,s):null;
+    out.push({line:u.line,lineName:(L.name||u.line),name:(u.name||""),stop:(s?s.n:(u.stop||"")),km:(k==null?"":Math.round(k/100)/10)})});
+  out.sort(function(a,b){if(a.lineName!=b.lineName)return a.lineName<b.lineName?-1:1;var x=(a.km===""?-1:a.km),y=(b.km===""?-1:b.km);return y-x});
+  return out}
 function csv(){var d=repRows(),r=[REPHEAD].concat(d.map(function(l){return[l.line?(LINES[l.line]||{}).name:"",l.day,l.dir=="back"?"عودة":(l.dir=="go"?"ذهاب":"—"),l.st,l.km,l.arr,l.t,l.w,l.a,l.c,l.p,l.sk?"تخطي":"",l.late,l.b,l.cin,l.cout,l.ack]}));
   return"\ufeff"+r.map(function(a){return a.map(function(c){return'"'+String(c==null?"":c).replace(/"/g,'""')+'"'}).join(",")}).join("\n")}
 function dlcsv(){var b=new Blob([csv()],{type:"text/csv;charset=utf-8"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="arrivals-"+RF.from+"_"+RF.to+".csv";document.body.appendChild(a);a.click();a.remove()}
@@ -917,7 +927,9 @@ function repV(){rfDef();
       repRows(x.id).filter(function(r){return r.orphan}).map(function(r){return'<tr><td>'+esc(r.day)+'</td><td>—</td><td>'+esc(r.st)+'</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td style="color:var(--ok);font-weight:700">✅ '+esc(r.ack)+'</td></tr>'}).join("")+
       '</table></div></div>'});
   if(LOGR)h+='<div class="card red"><b>مش قادر أقرأ سجلات الرحلات</b><div class="mut" style="margin-top:6px">السبب: '+esc(LOGR)+'</div><div class="mut">التقرير فاضي مش لأنه مفيش رحلات، لكن لأن قراءة السجلات اتلغت (صلاحيات Firestore).</div></div>';
-  return any?h:(LOGR?h:h+'<div class="card mut">مفيش رحلات في الفترة دي.</div>')}
+  var ek=engKmRows();
+  if(ek.length)h+='<div class="card"><b>مسافة كل مهندس للشركة</b><div class="mut" style="margin:6px 0">من المحطة اللي بيركب منها لحد الشركة.</div><div class="sc"><table><tr><th>الخط</th><th>المهندس</th><th>المحطة</th><th>كم للشركة</th></tr>'+ek.map(function(r){return'<tr><td>'+esc(r.lineName)+'</td><td>'+esc(r.name)+'</td><td>'+esc(r.stop)+'</td><td>'+(r.km===""?"—":r.km+" كم")+'</td></tr>'}).join("")+'</table></div></div>';
+  return (any||ek.length)?h:(LOGR?h:h+'<div class="card mut">مفيش رحلات في الفترة دي.</div>')}
 function canMng(u){return u.uid!=ME.uid&&(ME.role=="admin"||(ME.role=="mgr"&&["eng","driver","sup"].indexOf(u.role)>=0))}
 function changePw(){R="pw";draw()}
 function pwV(forced){var cu=auth.currentUser;
