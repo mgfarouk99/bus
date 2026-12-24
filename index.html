@@ -220,7 +220,31 @@ function stopsOf(l,d){var b=stopsBase(l);d=d||T(l).dir;return d=="back"?b.slice(
 function lids(){return Object.keys(LINES).sort(function(a,b){return LINES[a].name<LINES[b].name?-1:1})}
 function engAt(id){return ENGU.filter(function(u){return u.stop==id})}
 function ENGd(u){var e=ENGST[u.uid];return e&&e.day==today()?e:{}}
-function absent(u){return!!ENGd(u).abs}function confd(u){return!!ENGd(u).conf}function boardd(u){return!!ENGd(u).board}
+/* علامات السواق «ركب / ما ركبش»: محفوظة على موبايله عشان التقرير يكمل حتى لو النت قطع، وبتتنسخ لملف المهندس */
+var LB=null,LBD="";
+function lb(){var d=today();if(!LB||LBD!=d){LBD=d;LB={};try{var j=JSON.parse(localStorage.getItem("brd")||"{}");if(j.d==d&&j.m)LB=j.m}catch(e){}}return LB}
+function lbSave(){try{localStorage.setItem("brd",JSON.stringify({d:LBD,m:LB||{}}))}catch(e){}}
+function absent(u){return!!ENGd(u).abs&&lb()[u.uid]!==true}function confd(u){return!!ENGd(u).conf}
+function boardd(u){var x=lb()[u.uid];return x===undefined?!!ENGd(u).board:x}
+function notOn(id){return engAt(id).filter(function(u){return!absent(u)&&!boardd(u)})}
+function markBoard(ids,v){ids.forEach(function(id){lb()[id]=v;
+    db.doc("lines/"+ME.line+"/eng/"+id).set(v?{board:true,abs:false,day:today()}:{board:false,day:today()},{merge:true}).catch(function(e){BRDE=(e&&(e.code||e.message))||"خطأ";draw()})});
+  lbSave();draw()}
+var BRDE="";
+function tapBoard(id){var u=ENGU.filter(function(x){return x.uid==id})[0];if(u)markBoard([id],!boardd(u))}
+function allBoard(){var s=stopsOf(ME.line)[T(ME.line).idx];if(s)markBoard(notOn(s.id).map(function(u){return u.uid}),true)}
+/* قبل التحرك: لو فيه حد مش متعلّم، اسأل مرة واحدة */
+var GOI=-1;
+function goAsk(){var t=T(ME.line),s=stopsOf(ME.line)[t.idx];if(!s||t.phase!="waiting")return;
+  var N=t.dir=="back"?[]:notOn(s.id);if(!N.length){act("go");return}
+  goClose();GOI=t.idx;var d=document.createElement("div");d.id="goBox";
+  d.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px";
+  d.innerHTML='<div class="card" style="max-width:380px;width:100%;margin:0"><b style="font-size:17px">'+(N.length==1?esc(N[0].name)+" ما ركبش؟":"دول ما ركبوش؟")+'</b>'+(N.length>1?'<div style="margin-top:8px;line-height:1.8">'+N.map(function(u){return esc(u.name)}).join("<br>")+'</div>':"")+'<button class="btn g" onclick="goDo(1)">✅ '+(N.length==1?"ركب، اتحرك":"كلهم ركبوا، اتحرك")+'</button><button class="btn o" onclick="goDo(0)">🚀 '+(N.length==1?"ما ركبش، اتحرك":"ما ركبوش، اتحرك")+'</button><button class="btn s" onclick="goClose()">رجوع</button></div>';
+  document.body.appendChild(d)}
+function goClose(){var d=$("goBox");if(d)d.parentNode.removeChild(d)}
+function goDo(all){goClose();var t=T(ME.line);if(t.phase!="waiting"||t.idx!=GOI)return;if(all)allBoard();act("go")}
+/* في السجل: اسم قدامه ✗ معناه ما ركبش. الأسماء القديمة من غير علامة كانت «ما داسش تأكيد» فمش بتتحسب على حد */
+function nbOf(l){return(l.late||[]).filter(function(n){return String(n).charAt(0)=="✗"}).map(function(n){return String(n).slice(1).trim()})}
 function pres(id){return engAt(id).filter(function(u){return!absent(u)}).length}
 function rem(t){return Math.max(0,BUDGET-t.used)}
 function allowFor(l,t){if(t&&t.dir=="back")return 0;var S=stopsOf(l),P=0,i;for(i=t.idx;i<S.length;i++)P+=pres(S[i].id);return P?Math.max(MINW,Math.floor(rem(t)*pres(S[t.idx].id)/P)):0}
@@ -233,7 +257,6 @@ function alerts(l){var t=T(l),a=[],u=usedNow(t);
   if(t.day==today()&&t.phase!="idle"&&t.phase!="done"&&(!t.gps||!t.ts||Date.now()-t.ts>180000))a.push("📡 GPS السواق واقف أو مفيش إشارة");
   if(u>BUDGET)a.push("⏱️ تجاوز "+fmt(u-BUDGET));
   if(t.phase=="waiting"&&Math.round((Date.now()-t.t0)/1000)>t.allow)a.push("⏳ الانتظار زاد عن المسموح");
-  if(t.phase=="near"){var s=stopsOf(l)[t.idx],n=s?engAt(s.id).filter(function(x){return!absent(x)&&!confd(x)}).length:0;if(n)a.push("👷 "+n+" مهندس لسه ما أكدوش")}
   return a}
 
 /* ---------- الشركة والاعتماد والاتجاه ---------- */
@@ -365,11 +388,11 @@ function start(){
   if(canRep())UN.push(db.collection("users").onSnapshot(function(s){USERR=0;USERS=s.docs.map(function(d){return Object.assign({uid:d.id},d.data())});draw()},function(e){USERR=1;USERE=(e&&(e.code||e.message))||"";draw()}))}
 /* ---------- السائق ---------- */
 function act(a,x){var l=ME.line,t=T(l),S=stopsOf(l),s=S[t.idx],ni;if(!s&&a!="sos"&&a!="reset"&&a!="co")return;
-  if(a=="near"){setTrip(l,{phase:"near"});engAt(s.id).forEach(function(u){db.doc("lines/"+l+"/eng/"+u.uid).set({conf:false,board:false},{merge:true})})}
-  if(a=="arrive"){var late=engAt(s.id).filter(function(u){return!absent(u)&&!confd(u)}).map(function(u){return u.name}),at=hm();
-    setTrip(l,{phase:"waiting",t0:Date.now(),allow:allowFor(l,t),lateNow:late,arrAt:at});
+  if(a=="near"){setTrip(l,{phase:"near"});engAt(s.id).forEach(function(u){delete lb()[u.uid];db.doc("lines/"+l+"/eng/"+u.uid).set({conf:false,board:false},{merge:true})});lbSave()}
+  if(a=="arrive"){var at=hm();
+    setTrip(l,{phase:"waiting",t0:Date.now(),allow:allowFor(l,t),lateNow:[],arrAt:at});
     if(t.dir!="back")engLogWrite(l,s,at)}
-  if(a=="go"){var w=t.dir=="back"?0:Math.round((Date.now()-t.t0)/1000);logAdd(l,{s:s.n,km:kmNum(l,s),w:w,a:t.allow,c:engAt(s.id).filter(confd).length,b:engAt(s.id).filter(boardd).length,p:pres(s.id),late:t.lateNow||[],arr:t.arrAt||"",dir:t.dir||"go"});ni=nextIdx(l,t.idx+1);setTrip(l,{used:t.used+w,idx:ni,phase:ni>=S.length?"done":"idle",lateNow:[]})}
+  if(a=="go"){var w=t.dir=="back"?0:Math.round((Date.now()-t.t0)/1000);logAdd(l,{s:s.n,km:kmNum(l,s),w:w,a:t.allow,c:engAt(s.id).filter(confd).length,b:engAt(s.id).filter(boardd).length,p:pres(s.id),late:t.dir=="back"?[]:notOn(s.id).map(function(u){return"✗ "+u.name}),arr:t.arrAt||"",dir:t.dir||"go"});ni=nextIdx(l,t.idx+1);setTrip(l,{used:t.used+w,idx:ni,phase:ni>=S.length?"done":"idle",lateNow:[]})}
   if(a=="sos"){var st=Date.now();setTrip(l,{sos:{k:x,t:hm(),ts:st}});logAdd(l,{sos:1,s:"بلاغ: "+x,arr:hm(),dir:t.dir||"go",sts:st,k:x})}
   if(a=="co")coTap(l);
   if(a=="reset"){var d=x||"go",same=t.day==today(),SD=stopsOf(l,d);ni=nextIdx(l,0,d);setTrip(l,{dir:d,idx:ni,phase:SD.length&&ni>=SD.length?"done":"idle",used:0,t0:0,allow:0,sos:null,day:today(),lateNow:[],arrAt:"",coIn:same?(t.coIn||""):"",coOut:same?(t.coOut||""):""})}}
@@ -450,12 +473,16 @@ function driverV(){
   var s=S[t.idx];
   h+='<div class="card"><div class="mut">المحطة الجاية ('+(t.idx+1)+' من '+S.length+')</div><div style="font-size:22px;font-weight:700">'+esc(s.n)+'</div><div class="mut">الحاضرين: '+pres(s.id)+(t.dir=="back"?"":" · المسموح: "+fmt(allowFor(l,t)))+' · الرصيد: '+fmt(rem(t))+'</div>'+
     '<div class="mut">'+(s.lat==null?'المحطة دي من غير موقع، فالمسافة مش معروفة':(stopKm(l,s)==null?'موقع الشركة لسه ما اتحددش':'المسافة للشركة: '+kmTxt(stopKm(l,s))))+' · '+(S.length-t.idx-1>0?'فاضل '+(S.length-t.idx-1)+' محطة بعد دي':'دي آخر محطة')+'</div><div class="bar"><i style="width:'+(t.idx/S.length*100)+'%"></i></div>'+
-    engAt(s.id).map(function(u){return'<div class="row"><span>'+esc(u.name)+'</span><span>'+(absent(u)?"🚫 مش جاي":boardd(u)?"🚌 ركب":confd(u)?"✅ واقف":"⏳")+'</span></div>'}).join("")+'</div>';
+    engAt(s.id).map(function(u){var on=boardd(u),st=absent(u)?"🚫 مش جاي":on?"":confd(u)?"👍 واقف مستني":"";
+      if(t.phase!="waiting"||t.dir=="back")return'<div class="row" style="padding:5px 0"><span>'+esc(u.name)+'</span><span>'+(on?"✅ ركب":st||"⏳")+'</span></div>';
+      return'<div class="row" style="padding:6px 0;border-top:1px solid var(--bd)"><span style="font-weight:600">'+esc(u.name)+(st?'<div class="mut" style="font-weight:400">'+st+'</div>':"")+'</span><button class="btn '+(on?"g":"s")+' sm" style="min-width:104px;padding:12px;font-size:15px" onclick="tapBoard(\''+u.uid+'\')">'+(on?"✅ ركب":"ركب؟")+'</button></div>'}).join("")+
+    (t.phase=="waiting"&&t.dir!="back"&&notOn(s.id).length>1?'<button class="btn g" onclick="allBoard()">✅ الكل ركب</button>':"")+
+    (BRDE?'<div class="al">العلامات محفوظة على موبايلك وفي التقرير، بس مش ظاهرة للمهندس ('+esc(BRDE)+')</div>':"")+'</div>';
   if(s.lat==null)h+='<div class="card"><div class="mut">📍 موقع المحطة دي لسه ما اتحفظش. وقف عندها واضغط «احفظ موقعي كمحطة» — الموقع بيتحفظ ويتعمد أوتوماتيك، والتنبيه التلقائي يشتغل عليه على طول.</div></div>';
   else if(!s.ap)h+='<div class="card"><div class="mut">⏳ موقع المحطة محفوظ من قبل بس مش معتمد، فالتنبيه التلقائي مش هيشتغل عليها. كلّم المدير يعتمدها من تاب الخطوط، أو كمّل بالزرار العادي.</div></div>';
   if(t.phase=="idle")h+='<button class="btn o" onclick="act(\'near\')">📍 قربت من المحطة</button>';
   if(t.phase=="near")h+='<button class="btn g" onclick="act(\'arrive\')">✅ وصلت'+(t.dir=="back"?"":" (ابدأ الانتظار)")+'</button>';
-  if(t.phase=="waiting"){var bk=t.dir=="back",ok=bk||engAt(s.id).every(function(u){return absent(u)||confd(u)});h+='<div class="card"><div class="mut" style="text-align:center">'+(bk?"رحلة العودة — مفيش استنى، ممكن تتحرك":"الانتظار"+(ok?" · الكل جاهز، ممكن تتحرك":""))+'</div><div class="big" id="tm"></div></div><button class="btn" onclick="act(\'go\')">🚀 تحرك</button>'+wa(s)}
+  if(t.phase=="waiting"){var bk=t.dir=="back",ok=bk||!notOn(s.id).length;h+='<div class="card"><div class="mut" style="text-align:center">'+(bk?"رحلة العودة — مفيش استنى، ممكن تتحرك":"الانتظار"+(ok?" · الكل ركب، ممكن تتحرك":""))+'</div><div class="big" id="tm"></div></div><button class="btn" onclick="goAsk()">🚀 تحرك</button>'+wa(s)}
   h+=coCard(l,t)+gpsCard(l,s);
   h+='<button class="btn s" style="margin-top:10px" onclick="switchDir()">🔁 بدء رحلة '+(t.dir=="back"?"الذهاب":"العودة")+'</button>'+sosCard();
   return h}
@@ -489,18 +516,18 @@ function engV(){
     var et=etaOf(t,s);if(et)l3+=" · هيوصل بعد ~"+et.m+" دقيقة"+(et.est?" (تقدير)":"")}
   var l4="";
   if(!e.abs){
-    if(mi<t.idx||t.phase=="done")l4="فاتك الباص النهاردة";
-    else if(mi==t.idx&&t.phase=="waiting"&&!e.conf)l4="الباص مستنيك — متأخر";
+    if(mi<t.idx||t.phase=="done")l4=t.dir=="back"?"":(e.board?"متسجل إنك ركبت":"فاتك الباص النهاردة");
+    else if(mi==t.idx&&t.phase=="waiting"&&!e.board&&t.dir!="back")l4="الباص وصل ومستنيك";
     else if(mi==t.idx&&t.phase=="near"&&!e.conf)l4="الباص قرّب — انزل بسرعة";
     else if(over)l4="الرحلة متأخرة عن الجدول";
     else l4="ماشي في الوقت";
   }
-  var l4c=(l4=="ماشي في الوقت")?"var(--ok)":((l4=="الرحلة متأخرة عن الجدول")?"var(--warn)":"var(--bad)");
+  var l4c=(l4=="ماشي في الوقت"||l4=="متسجل إنك ركبت")?"var(--ok)":((l4=="الرحلة متأخرة عن الجدول")?"var(--warn)":"var(--bad)");
   if(t.sos&&t.day==today()&&!ackOf(l,t.sos.ts))h+='<div class="alert red" style="margin-bottom:8px">🚨 الباص واقف — '+esc(t.sos.k)+'<div style="font-weight:400;font-size:12.5px;margin-top:4px">السواق بعت بلاغ الساعة '+esc(t.sos.t)+'، والمدير بيتابعه.</div></div>';
   h+='<div class="card"><div class="mut">حالة الباص — قراءة بس</div><div style="font-weight:700;margin-top:4px">'+esc(l1)+'</div><div style="margin-top:6px">'+esc(l2)+'</div><div class="mut" style="margin-top:6px">'+esc(l3)+'</div>'+(l4?'<div style="margin-top:6px;font-weight:700;color:'+l4c+'">'+esc(l4)+'</div>':'')+'</div>';
   if(e.abs)h+='<div class="card">🚫 سجّلت إنك مش جاي النهاردة.</div>';
-  else if(mi==t.idx&&t.phase=="near"){h+='<div class="alert">🔔 الباص قرب!</div>'+(e.conf?'<div class="card">✅ تم التأكيد إنك واقف</div>':'<button class="btn g" onclick="engConf()">أنا واقف في مكاني ✅</button>')+(e.board?'<div class="card">✅ أكدت الركوب</div>':'<button class="btn" onclick="engBoard()">🚌 تأكيد الركوب</button>');var k=t.idx+":"+t.ts;if(NOTI!=t.idx+"n"){NOTI=t.idx+"n";notify("🔔 الباص قرب!")}}
-  else if(mi==t.idx&&t.phase=="waiting")h+='<div class="card">🚌 الباص وصل، اركب دلوقتي.</div>'+(e.board?'<div class="card">✅ أكدت الركوب</div>':'<button class="btn g" onclick="engBoard()">🚌 تأكيد الركوب</button>');
+  else if(mi==t.idx&&t.phase=="near"){h+='<div class="alert">🔔 الباص قرب!</div><div class="mut" style="margin-bottom:4px">التأكيد اختياري. السواق بيسجّل مين ركب.</div>'+(e.conf?'<div class="card">✅ تم التأكيد إنك واقف</div>':'<button class="btn g" onclick="engConf()">أنا واقف في مكاني ✅</button>')+(e.board?'<div class="card">✅ متسجل إنك ركبت</div>':'<button class="btn" onclick="engBoard()">🚌 أنا ركبت (اختياري)</button>');var k=t.idx+":"+t.ts;if(NOTI!=t.idx+"n"){NOTI=t.idx+"n";notify("🔔 الباص قرب!")}}
+  else if(mi==t.idx&&t.phase=="waiting")h+='<div class="card">🚌 الباص وصل، اركب دلوقتي.</div>'+(e.board?'<div class="card">✅ متسجل إنك ركبت</div>':'<button class="btn g" onclick="engBoard()">🚌 أنا ركبت (اختياري)</button>');
   else{}
   if(!(mi==t.idx&&t.phase!="idle")&&mi>=t.idx&&t.phase!="done")h+='<button class="btn s" onclick="engAbs('+(!e.abs)+')">'+(e.abs?"↩️ هاجي النهاردة":"🚫 مش جاي النهاردة")+'</button>';
   h+='<button class="btn s" style="margin-top:8px" onclick="MY.rows=null;MY.err=\'\';R=\'my\';draw()">🕒 سجلي — مواعيد الباص والتأخير</button>';
@@ -837,10 +864,10 @@ function xnum(v){return(v===""||v==null||!isFinite(Number(v)))?null:Number(v)}
 function xlSheets(){
   var rows=repRows();
   var d=[REPHEAD].concat(rows.map(function(l){return[(LINES[l.line]||{}).name,l.day,l.dir=="back"?"عودة":(l.dir=="go"?"ذهاب":"—"),l.st,xnum(l.km),l.arr,l.t,xnum(l.w),xnum(l.a),xnum(l.c),xnum(l.p),l.sk?"تخطي":"",l.late,xnum(l.b),l.cin,l.cout,l.ack]}));
-  var sum=[["الخط","المحطات المتزارة","إجمالي الانتظار","متوسط الانتظار","أطول محطة","زادت عن المسموح","وصل الشركة","خرج من الشركة","اللي اتأخر في التأكيد","بلاغات تم التعامل معاها"]];
+  var sum=[["الخط","المحطات المتزارة","إجمالي الانتظار","متوسط الانتظار","أطول محطة","زادت عن المسموح","وصل الشركة","خرج من الشركة","ما ركبش (عدد المرات)","بلاغات تم التعامل معاها"]];
   (LOGS||[]).forEach(function(x){if(!LINES[x.id])return;
     var done=x.rows.filter(function(l){return!l.sk&&!l.co&&!l.sos&&l.w!=null}),tot=done.reduce(function(s2,l){return s2+l.w},0),mx=done.length?done.reduce(function(m,l){return l.w>m.w?l:m},done[0]):null,ov=done.filter(function(l){return l.w>l.a}).length,lt={},cin="",cout="",ak=0;
-    x.rows.forEach(function(l){if(l.co){if(l.s=="وصل الشركة")cin=l.arr||l.t||"";else cout=l.arr||l.t||"";return}(l.late||[]).forEach(function(n){lt[n]=(lt[n]||0)+1});if(l.sts&&ACKR[ackKey(x.id,l.sts)])ak++});
+    x.rows.forEach(function(l){if(l.co){if(l.s=="وصل الشركة")cin=l.arr||l.t||"";else cout=l.arr||l.t||"";return}nbOf(l).forEach(function(n){lt[n]=(lt[n]||0)+1});if(l.sts&&ACKR[ackKey(x.id,l.sts)])ak++});
     sum.push([LINES[x.id].name,done.length,tot,done.length?Math.round(tot/done.length):0,mx?mx.s+" ("+fmt(mx.w)+")":"",ov,cin,cout,Object.keys(lt).map(function(k){return k+" ("+lt[k]+")"}).join("، "),ak])});
   var bl=[["اليوم","الخط","النوع","وقت البلاغ","تم التعامل","وقت التعامل"]],seen={};
   (LOGS||[]).forEach(function(x){if(!LINES[x.id])return;
@@ -906,13 +933,13 @@ function loadLogs(){rfDef();var ids=RF.line?[RF.line]:lids();ACKR={};
       if(b[1])b[1].forEach(function(d){ACKR[ackKey(id,d.id)]=d.data()});
       return{id:id,rows:b[0].docs.map(function(d){return d.data()}).sort(function(a,b){return a.ts-b.ts})}});
   })).then(function(r){LOGR="";LOGS=r;ACKRD=1;draw()}).catch(function(e){LOGS=[];LOGR=(e&&(e.code||e.message))||"خطأ في القراءة";draw()})}
-var REPHEAD=["الخط","التاريخ","الاتجاه","المحطة","المسافة للشركة كم","وقت الوصول","وقت التحرك","الانتظار ثانية","المسموح ثانية","المؤكدين","الحاضرين","ملاحظة","اللي اتأخر","ركبوا","وصل الشركة","خرج من الشركة","تم التعامل"];
+var REPHEAD=["الخط","التاريخ","الاتجاه","المحطة","المسافة للشركة كم","وقت الوصول","وقت التحرك","الانتظار ثانية","المسموح ثانية","المؤكدين","الحاضرين","ملاحظة","ما ركبش","ركبوا","وصل الشركة","خرج من الشركة","تم التعامل"];
 function ackTxt(a){return a?((a.by||"")+" "+(a.at||"")):""}
 function repRows(only){var r=[];
   (LOGS||[]).forEach(function(x){if(only&&x.id!=only)return;var cm={},used={};
     x.rows.forEach(function(l){if(!l.co)return;var k=(l.day||"")+"|"+(l.dir||"go");cm[k]=cm[k]||{};if(l.s=="وصل الشركة")cm[k].in=l.arr||l.t||"";else cm[k].out=l.arr||l.t||""});
     x.rows.forEach(function(l){if(l.co)return;var c=cm[(l.day||"")+"|"+(l.dir||"go")]||{},a=l.sts?ACKR[ackKey(x.id,l.sts)]:null;if(l.sts&&a)used[String(l.sts)]=1;
-      r.push({line:x.id,day:l.day||"",dir:l.dir,sos:l.sos?1:0,st:(l.sos?"🚨 بلاغ: ":"")+(l.s||""),km:(l.km==null?"":l.km),arr:l.arr||"",t:l.t||"",w:(l.w==null?"":l.w),a:(l.a==null?"":l.a),c:(l.c==null?"":l.c),p:(l.p==null?"":l.p),sk:l.sk?1:0,late:(l.late||[]).join(" - "),b:l.sk?"":(l.b==null?0:l.b),cin:c.in||"",cout:c.out||"",ack:ackTxt(a),orphan:0})});
+      r.push({line:x.id,day:l.day||"",dir:l.dir,sos:l.sos?1:0,st:(l.sos?"🚨 بلاغ: ":"")+(l.s||""),km:(l.km==null?"":l.km),arr:l.arr||"",t:l.t||"",w:(l.w==null?"":l.w),a:(l.a==null?"":l.a),c:(l.c==null?"":l.c),p:(l.p==null?"":l.p),sk:l.sk?1:0,late:nbOf(l).join(" - "),b:l.sk?"":(l.b==null?0:l.b),cin:c.in||"",cout:c.out||"",ack:ackTxt(a),orphan:0})});
     Object.keys(ACKR).forEach(function(k){var i=k.indexOf("|"),ln=k.slice(0,i),ts=k.slice(i+1);if(ln!=x.id||used[ts])return;var a=ACKR[k];
       r.push({line:x.id,day:a.day||"",dir:"",st:"⚠️ بلاغ من غير سجل",km:"",arr:"",t:"",w:"",a:"",c:"",p:"",sk:0,late:(a.k||""),b:"",cin:"",cout:"",ack:ackTxt(a),orphan:1})});
   });
@@ -934,14 +961,14 @@ function repV(){rfDef();
   if(LOGS&&LOGS.length)h+=chartsHtml();
   LOGS.forEach(function(x){if(!x.rows.length||!LINES[x.id])return;any=true;
     var done=x.rows.filter(function(l){return!l.sk&&!l.co&&!l.sos&&l.w!=null}),tot=done.reduce(function(s,l){return s+l.w},0),mx=done.length?done.reduce(function(m,l){return l.w>m.w?l:m},done[0]):null,ov=done.filter(function(l){return l.w>l.a}).length,lt={},cin="",cout="";
-    x.rows.forEach(function(l){if(l.co){if(l.s=="وصل الشركة")cin=l.arr||l.t||"";else cout=l.arr||l.t||"";return}(l.late||[]).forEach(function(n){lt[n]=(lt[n]||0)+1})});
+    x.rows.forEach(function(l){if(l.co){if(l.s=="وصل الشركة")cin=l.arr||l.t||"";else cout=l.arr||l.t||"";return}nbOf(l).forEach(function(n){lt[n]=(lt[n]||0)+1})});
     h+='<div class="card"><b>'+esc(LINES[x.id].name)+'</b><div class="mut">محطات اتزارت: '+done.length+' · وقت الانتظار الكلي: '+fmt(tot)+(mx?' · أطول محطة: '+esc(mx.s)+' ('+fmt(mx.w)+')':'')+' · زادت عن المسموح: '+ov+'</div>'+
       '<div class="mut">🏢 '+(cin?"وصل الشركة الساعة "+esc(cin):"وصل الشركة: مش متسجل")+(cout?" · خرج من الشركة الساعة "+esc(cout):"")+'</div>'+
-      '<div class="mut">اللي اتأخر في التأكيد: '+(Object.keys(lt).map(function(k){return esc(k)+" ("+lt[k]+")"}).join("، ")||"—")+'</div><div class="sc"><table><tr><th>اليوم</th><th>الاتجاه</th><th>المحطة</th><th>كم</th><th>وصل</th><th>تحرك</th><th>انتظار</th><th>مسموح</th><th>أكدوا</th><th>ركبوا</th><th>تم التعامل</th></tr>'+
+      '<div class="mut">ما ركبش: '+(Object.keys(lt).map(function(k){return esc(k)+" ("+lt[k]+")"}).join("، ")||"—")+'</div><div class="sc"><table><tr><th>اليوم</th><th>الاتجاه</th><th>المحطة</th><th>كم</th><th>وصل</th><th>تحرك</th><th>انتظار</th><th>مسموح</th><th>أكدوا</th><th>ركبوا</th><th>تم التعامل</th></tr>'+
       x.rows.map(function(l){
         if(l.co)return'<tr><td>'+esc(l.day||"")+'</td><td>'+(l.dir=="back"?"عودة":"ذهاب")+'</td><td><b>🏢 '+esc(l.s)+'</b></td><td>—</td><td>'+esc(l.arr||"")+'</td><td>'+(l.manual?"يدوي":"تلقائي")+'</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>';
         if(l.sos)return'<tr><td>'+esc(l.day||"")+'</td><td>'+(l.dir=="back"?"عودة":"ذهاب")+'</td><td><b>🚨 '+esc(l.s)+'</b></td><td>—</td><td>'+esc(l.arr||"—")+'</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>'+(l.sts&&ACKR[ackKey(x.id,l.sts)]?'<span style="color:var(--ok);font-weight:700">✅ '+esc(ackTxt(ACKR[ackKey(x.id,l.sts)]))+'</span>':'—')+'</td></tr>';
-        return'<tr><td>'+esc(l.day||"")+'</td><td>'+(l.dir=="back"?"عودة":"ذهاب")+'</td><td>'+esc(l.s)+'</td><td>'+(l.km==null?"—":l.km+" كم")+'</td><td>'+(l.sk?"تخطي":esc(l.arr||"—"))+'</td><td>'+(l.sk?"—":esc(l.t))+'</td><td>'+(l.sk?"—":fmt(l.w))+'</td><td>'+(l.sk?"—":fmt(l.a))+'</td><td>'+(l.sk?"—":l.c+"/"+l.p)+'</td><td>'+(l.sk?"—":(l.b||0))+'</td><td>'+(l.sts&&ACKR[ackKey(x.id,l.sts)]?'<span style="color:var(--ok);font-weight:700">✅ '+esc(ackTxt(ACKR[ackKey(x.id,l.sts)]))+'</span>':'—')+'</td></tr>'}).join("")+
+        return'<tr><td>'+esc(l.day||"")+'</td><td>'+(l.dir=="back"?"عودة":"ذهاب")+'</td><td>'+esc(l.s)+'</td><td>'+(l.km==null?"—":l.km+" كم")+'</td><td>'+(l.sk?"تخطي":esc(l.arr||"—"))+'</td><td>'+(l.sk?"—":esc(l.t))+'</td><td>'+(l.sk?"—":fmt(l.w))+'</td><td>'+(l.sk?"—":fmt(l.a))+'</td><td>'+(l.sk?"—":l.c+"/"+l.p)+'</td><td>'+(l.sk?"—":(l.b||0)+"/"+(l.p||0))+'</td><td>'+(l.sts&&ACKR[ackKey(x.id,l.sts)]?'<span style="color:var(--ok);font-weight:700">✅ '+esc(ackTxt(ACKR[ackKey(x.id,l.sts)]))+'</span>':'—')+'</td></tr>'}).join("")+
       repRows(x.id).filter(function(r){return r.orphan}).map(function(r){return'<tr><td>'+esc(r.day)+'</td><td>—</td><td>'+esc(r.st)+'</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td style="color:var(--ok);font-weight:700">✅ '+esc(r.ack)+'</td></tr>'}).join("")+
       '</table></div></div>'});
   if(LOGR)h+='<div class="card red"><b>مش قادر أقرأ سجلات الرحلات</b><div class="mut" style="margin-top:6px">السبب: '+esc(LOGR)+'</div><div class="mut">التقرير فاضي مش لأنه مفيش رحلات، لكن لأن قراءة السجلات اتلغت (صلاحيات Firestore).</div></div>';
