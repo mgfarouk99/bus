@@ -575,7 +575,7 @@ function dashV(){
   h+='<div class="qbtns"><button class="btn" onclick="R=\'rep\';draw()">📑 التقرير</button><button class="btn s" onclick="R=\'map\';draw()">🗺️ الخريطة</button>'+(isM()?'<button class="btn s" onclick="R=\'users\';draw()">👥 المستخدمين</button>':'')+'</div>';
   var L=ids.map(function(i){return{i:i,o:lineStat(i)}}).sort(function(a,b){return (b.o.a.length-b.o.a.length)||(b.o.u-a.o.u)});
   h+='<div class="card"><div class="row"><b>حالة الخطوط دلوقتي</b><span class="mut">'+ids.length+' خط</span></div>'
-   +L.map(function(x){var o=x.o;return'<div class="dline"><span class="dn">'+esc((LINES[x.i]||{}).name||"")+'<div class="mut" style="font-weight:400;font-size:11.5px">'+(o.t.phase=="done"?"وصل للنهاية":o.S[o.t.idx]?"المحطة: "+esc(o.S[o.t.idx].n):"—")+(o.t.dir=="back"?" · عودة":" · ذهاب")+(o.t.day==today()&&(o.t.coIn||o.t.coOut)?" · 🏢 "+(o.t.coIn||o.t.coOut):"")+'</div></div><span class="pill" style="background:'+o.st[1]+'">'+o.st[0]+'</span><span class="dp">'+fmt(o.u)+'</span></div>'}).join("")
+   +L.map(function(x){var o=x.o;return'<div class="dline"><span class="dn">'+esc((LINES[x.i]||{}).name||"")+'<div class="mut" style="font-weight:400;font-size:11.5px">'+(o.t.phase=="done"?"وصل للنهاية":o.S[o.t.idx]?"المحطة: "+esc(o.S[o.t.idx].n):"—")+(o.t.dir=="back"?" · عودة":" · ذهاب")+(o.t.day==today()&&(o.t.coIn||o.t.coOut)?" · 🏢 "+(o.t.coIn||o.t.coOut):"")+'</div></span><span class="pill" style="background:'+o.st[1]+'">'+o.st[0]+'</span><span class="dp">'+fmt(o.u)+'</span></div>'}).join("")
    +'</div>';
   h+='<button class="btn s" onclick="draw()">🔄 تحديث</button>';
   return h}
