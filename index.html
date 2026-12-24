@@ -347,7 +347,7 @@ function trkPair(){if(TRKB)return;TRKB=true;TRKM="";draw();
   .catch(function(e){TRKB=false;TRKM="مش قادر أربط ("+((e&&(e.code||e.message))||"")+")";draw()})}
 function trkCard(l){
   if(TRK.lines.indexOf((LINES[l]||{}).name)<0)return"";
-  var ios=/iPhone|iPad/.test(navigator.userAgent),h='<div class="card"><b>🔒 التتبع والشاشة مقفولة (تجربة)</b><div class="mut" style="margin-top:4px">مكان الباص بيتسجل والرحلة شغالة بس، من ٥:٣٠ الصبح لـ٧ بالليل.</div>';
+  var ios=/iPhone|iPad/.test(navigator.userAgent),h='<div class="card"><b>🔒 التتبع والشاشة مقفولة (تجربة)</b><div class="mut" style="margin-top:4px">مكان الباص بيتسجل والرحلة شغالة بس، من الأحد للخميس، من ٥:٣٠ الصبح لـ٧ بالليل.</div>';
   h+='<div style="margin-top:8px"><b>١.</b> نزّل تطبيق Traccar Client</div><a class="btn s" target="_blank" rel="noopener" href="'+(ios?"https://apps.apple.com/app/traccar-client/id843156974":"https://play.google.com/store/apps/details?id=org.traccar.client")+'">⬇️ تنزيل</a>';
   h+='<div style="margin-top:10px"><b>٢.</b> اربطه بحسابك</div>'+(TRKC?'<a class="btn g" href="'+esc(trkLink(TRKC))+'">🔗 افتح Traccar واظبطه</a><div class="mut" style="margin-top:6px">لو ما اتظبطش لوحده، اكتب في إعداداته:<br>Server URL: <b dir="ltr" style="user-select:all">'+esc(TRK.url)+'</b><br>Device identifier: <b dir="ltr" style="user-select:all">'+esc(TRKC)+'</b><br>ما تبعتش الكود ده لحد.</div>':'<button class="btn" onclick="trkPair()">'+(TRKB?"جاري الربط...":"اعمل كود الربط")+'</button><div class="mut">مرة واحدة بس. لو عملت كود جديد، القديم بيقف.</div>');
   return h+(TRKM?'<div class="al">'+esc(TRKM)+'</div>':"")+'<div style="margin-top:10px"><b>٣.</b> اسمح بالموقع «طول الوقت»، وشغّله أول الوردية واقفله آخرها.</div></div>'}
@@ -459,9 +459,9 @@ function etaOf(t,s){
   m=Math.max(1,Math.min(120,m));
   return{m:m,est:!real}}
 function gtxt(){if(G.err)return G.err;if(!G.on)return"GPS مقفول";if(G.lat==null)return"بدوّر على الإشارة...";var l=ME.line,t=T(l),s=stopsOf(l)[t.idx],x="الدقة ±"+Math.round(G.acc)+" م · السرعة "+Math.round((G.spd||0)*3.6)+" كم/س";if(s&&s.lat!=null){x+=" · باقي "+Math.round(dist(G,s))+" م على المحطة";if(!s.ap)x+=" · الموقع لسه محتاج اعتماد المدير"}else x+=" · احفظ موقع المحطة للتنبيه التلقائي";return x}
-/* تتبع السواق بيقف لوحده الساعة 7 بالليل، ومش بيتفتح قبل 5:30 الصبح */
-var GPS_FROM=330,GPS_TO=1140,GPS_MSG="التتبع شغال من ٥:٣٠ الصبح لـ٧ بالليل بس. كمّل بالزراير عادي.";   /* بالدقايق من نص الليل */
-function gpsHours(){var d=new Date(),m=d.getHours()*60+d.getMinutes();return m>=GPS_FROM&&m<GPS_TO}
+/* تتبع السواق بيقف لوحده الساعة 7 بالليل، ومش بيتفتح قبل 5:30 الصبح، والجمعة والسبت إجازة */
+var GPS_FROM=330,GPS_TO=1140,GPS_MSG="التتبع شغال من الأحد للخميس، من ٥:٣٠ الصبح لـ٧ بالليل بس. كمّل بالزراير عادي.";   /* بالدقايق من نص الليل */
+function gpsHours(){var d=new Date(),m=d.getHours()*60+d.getMinutes();return d.getDay()<5&&m>=GPS_FROM&&m<GPS_TO}
 function gpsEnd(){if(G.on&&ME&&ME.role=="driver"&&!gpsHours()){G.err=GPS_MSG;gpsOff();return true}return false}
 function gpsOn(){if(ME&&ME.role=="driver"&&!gpsHours()){G.err=GPS_MSG;draw();return}G.last=0;G.sent=null;if(!navigator.geolocation){G.err="المتصفح مش بيدعم GPS";draw();return}G.on=true;G.err="";G.wid=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:2000,timeout:20000});draw()}
 function gpsOff(){if(G.wid!=null&&navigator.geolocation)navigator.geolocation.clearWatch(G.wid);G.on=false;G.lat=null;G.wid=null;if(ME)draw()}
