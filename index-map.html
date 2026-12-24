@@ -58,18 +58,30 @@ if(typeof firebase==="undefined"){
 var CFG={apiKey:"AIzaSyC5BqSWH0HB2nt_qHjp_0TARR8OopJYKJE",authDomain:"bus-lines-bf737.firebaseapp.com",projectId:"bus-lines-bf737",storageBucket:"bus-lines-bf737.firebasestorage.app",messagingSenderId:"975370218262",appId:"1:975370218262:web:8fed75567cd36943f9fe37"};
 firebase.initializeApp(CFG);
 var auth=firebase.auth(),db=firebase.firestore();
-var ME=null,LINES={},TRIPS={},SEL="",MAP=null,LG=null,AS="load",LE="",UN=[],LASTFIT="",ROLE={admin:"مدير النظام",mgr:"مدير",sup:"سوبرفايزر",driver:"سائق",eng:"مهندس"};
+var TRYING=false,ME=null,LINES={},TRIPS={},SEL="",MAP=null,LG=null,AS="load",LE="",UN=[],LASTFIT="",ROLE={admin:"مدير النظام",mgr:"مدير",sup:"سوبرفايزر",driver:"سائق",eng:"مهندس"};
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function eye(b){var e=b&&b.parentNode?b.parentNode.querySelector("input"):null;if(!e)return;var sh=e.type=="password";e.type=sh?"text":"password";b.textContent=sh?"🙈":"👁"}
-function uname(x){var s=String(x==null?"":x).trim().toLowerCase();if(s.indexOf("@")>0)return s;if(!s)return s;if(!/^[\d\s+()\-]+$/.test(s))return s;var d=s.replace(/\D/g,"");if(!d)return s;if(d.length==12&&d.slice(0,2)=="20")d="0"+d.slice(2);else if(d.length==10&&d.charAt(0)=="1")d="0"+d;return d}
+function ar2en(s){return String(s==null?"":s).replace(/[\u0660-\u0669]/g,function(c){return c.charCodeAt(0)-0x660}).replace(/[\u06F0-\u06F9]/g,function(c){return c.charCodeAt(0)-0x6F0})}
+function uname(x){var s=String(x==null?"":x).trim().toLowerCase();if(s.indexOf("@")>0)return s;if(!s)return s;var w=ar2en(s).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,"");if(!/^[\d\s+()\-]+$/.test(w))return s;var d=w.replace(/\D/g,"");if(!d)return s;if(d.length==12&&d.slice(0,2)=="20")d="0"+d.slice(2);else if(d.length==10&&d.charAt(0)=="1")d="0"+d;return d}
 function altU(x){var c=uname(x);return(c.length==11&&c.slice(0,2)=="01")?c.slice(1):""}
 function u2e(u){var x=uname(u);return x.indexOf("@")>0?x:x+"@bus.local"}
 function tryLogin(u,p){var b=u.trim().toLowerCase().replace(/\s+/g,"");if(b.indexOf("@")>0)return auth.signInWithEmailAndPassword(b,p);
   var bs=[uname(b)],a2=altU(b);if(a2&&a2!=bs[0])bs.push(a2);
   var L=[],i;bs.forEach(function(x){L.push(x+"@bus.local");for(i=2;i<=6;i++)L.push(x+".v"+i+"@bus.local")});
-  var k=0;
-  function nx(){return auth.signInWithEmailAndPassword(L[k],p).catch(function(e){var c=e.code;if(k<L.length-1&&(c=="auth/wrong-password"||c=="auth/invalid-credential"||c=="auth/user-not-found")){k++;return nx()}throw e})}
-  return nx()}
+  /* نفس كلمة السر ممكن تفتح حساب قديم اتمسح ملفه: نعدّيه ونكمل لحد الحساب اللي ليه ملف */
+  var k=0,first=-1,le=null;
+  function hasProf(id){return db.doc("users/"+id).get().then(function(d){return d.exists},function(e){return !(e&&e.code=="permission-denied")})}
+  function nx(){
+    if(k>=L.length){if(first>=0)return auth.signInWithEmailAndPassword(L[first],p);throw le}
+    return auth.signInWithEmailAndPassword(L[k],p).then(function(c){
+      return hasProf(c.user.uid).then(function(ok){if(ok)return c;if(first<0)first=k;k++;return nx()})
+    },function(e){if(badCred(e)){le=e;k++;return nx()}throw e})}
+  TRYING=true;
+  return nx().then(function(c){TRYING=false;AS="load";draw();loadProfile(c.user);return c},
+    function(e){TRYING=false;if(first>=0)auth.signOut();throw e})}
+function badCred(e){var c=e&&e.code;return c=="auth/wrong-password"||c=="auth/invalid-credential"||c=="auth/user-not-found"}
+/* كلمة السر المكتوبة بأرقام عربي: نجرّبها بالإنجليزي الأول، وبعدين زي ما اتكتبت */
+function loginAny(u,p){var q=ar2en(p);if(q===p)return tryLogin(u,p);return tryLogin(u,q).catch(function(e){if(badCred(e))return tryLogin(u,p);throw e})}
 function isBoss(){return !!ME&&(ME.role=="mgr"||ME.role=="admin"||ME.role=="sup")}
 function today(){return new Date().toISOString().slice(0,10)}
 function T(l){return TRIPS[l]||{idx:0,phase:"idle",used:0,day:"",dir:"go"}}
@@ -91,7 +103,7 @@ function loginV(){
   '<button class="btn g" onclick="doLogin()">دخول</button>'+
   '<div class="mut" style="margin-top:10px">محتاج باقي التطبيق؟ <a href="index.html">افتح التطبيق الأساسي</a></div></div>'}
 function doLogin(){var u=$("lu").value.trim(),p=$("lp").value;if(!u||!p){LE="اكتب اسم المستخدم وكلمة السر";draw();return}
-  LE="";tryLogin(u,p).catch(function(e){var c=e&&e.code||"";LE=(c=="auth/invalid-credential"||c=="auth/wrong-password"||c=="auth/user-not-found")?"اسم المستخدم أو كلمة السر غلط":("فشل الدخول ("+c+")");draw()})}
+  if(TRYING)return;LE="";loginAny(u,p).catch(function(e){var c=e&&e.code||"";LE=(c=="auth/invalid-credential"||c=="auth/wrong-password"||c=="auth/user-not-found")?"اسم المستخدم أو كلمة السر غلط":("فشل الدخول ("+c+")");draw()})}
 function stopAll(){UN.forEach(function(f){try{f()}catch(e){}});UN=[];LINES={};TRIPS={};LASTFIT=""}
 function start(){
   stopAll();
@@ -154,7 +166,7 @@ function draw(){
 function logout(){stopAll();ME=null;LE="";try{auth.signOut()}catch(e){}AS="out";draw()}
 window.doLogin=doLogin;window.setSel=setSel;window.eye=eye;
 $("lo").onclick=function(e){e.preventDefault();logout()};
-auth.onAuthStateChanged(function(u){if(!u){stopAll();ME=null;AS="out";draw();return}AS="load";draw();loadProfile(u)});
+auth.onAuthStateChanged(function(u){if(TRYING)return;if(!u){stopAll();ME=null;AS="out";draw();return}AS="load";draw();loadProfile(u)});
 setInterval(function(){if(AS=="in"){renderMap();renderPanel()}},15000);
 draw();
 })();

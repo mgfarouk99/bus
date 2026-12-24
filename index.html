@@ -167,12 +167,14 @@ var BUDGET=300,MINW=60;
 var $=function(i){return document.getElementById(i)};
 function eye(b){var e=b&&b.parentNode?b.parentNode.querySelector("input"):null;if(!e)return;var show=e.type=="password";e.type=show?"text":"password";b.textContent=show?"\ud83d\ude48":"\ud83d\udc41";b.title=show?"إخفاء":"إظهار"}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function ar2en(s){return String(s==null?"":s).replace(/[\u0660-\u0669]/g,function(c){return c.charCodeAt(0)-0x660}).replace(/[\u06F0-\u06F9]/g,function(c){return c.charCodeAt(0)-0x6F0})}
 function uname(x){
   var s=String(x==null?"":x).trim().toLowerCase();
   if(s.indexOf("@")>0)return s;
   if(!s)return s;
-  if(!/^[\d\s+()\-]+$/.test(s))return s;      // letters mixed in: leave it exactly as typed
-  var d=s.replace(/\D/g,"");
+  var w=ar2en(s).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,"");   // Arabic digits and hidden direction marks
+  if(!/^[\d\s+()\-]+$/.test(w))return s;      // letters mixed in: leave it exactly as typed
+  var d=w.replace(/\D/g,"");
   if(!d)return s;
   if(d.length==12&&d.slice(0,2)=="20")d="0"+d.slice(2);   // +20 101 468 6929 -> 01014686929
   else if(d.length==10&&d.charAt(0)=="1")d="0"+d;         // sheet lost the leading zero
@@ -183,7 +185,7 @@ function sameU(a,b){return uname(a)==uname(b)}
 function u2e(u){var x=uname(u);return x.indexOf("@")>0?x:x+"@bus.local"}
 function isM(){return !!ME&&(ME.role==="mgr"||ME.role==="admin")}
 function canRep(){return isM()||!!(ME&&ME.role==="sup")}   /* التقرير: المدير والسوبرفايزر */
-function weakPw(p){return String(p==null?"":p).trim()==="11111111"}
+function weakPw(p){return ar2en(p).trim()==="11111111"}
 function weakOn(){try{return localStorage.getItem("pwWeak")==="1"}catch(e){return false}}
 function setWeak(v){try{localStorage.setItem("pwWeak",v?"1":"0")}catch(e){}}
 function weakOnly(){return weakOn()&&!MCS}
@@ -191,14 +193,25 @@ function sec(){return firebase.apps.filter(function(a){return a.name=="sec"})[0]
 function tryLogin(u,p){var b=u.trim().toLowerCase().replace(/\s+/g,"");if(b.indexOf("@")>0)return auth.signInWithEmailAndPassword(b,p);
   var bs=[uname(b)],a2=altU(b);if(a2&&a2!=bs[0])bs.push(a2);
   var L=[],i;bs.forEach(function(x){L.push(x+"@bus.local");for(i=2;i<=6;i++)L.push(x+".v"+i+"@bus.local")});
-  var k=0;
-  function nx(){return auth.signInWithEmailAndPassword(L[k],p).catch(function(e){var c=e.code;if(k<L.length-1&&(c=="auth/wrong-password"||c=="auth/invalid-credential"||c=="auth/user-not-found")){k++;return nx()}throw e})}
-  return nx()}
+  /* نفس كلمة السر ممكن تفتح حساب قديم اتمسح ملفه: نعدّيه ونكمل لحد الحساب اللي ليه ملف */
+  var k=0,first=-1,le=null;
+  function hasProf(id){return db.doc("users/"+id).get().then(function(d){return d.exists},function(e){return !(e&&e.code=="permission-denied")})}
+  function nx(){
+    if(k>=L.length){if(first>=0)return auth.signInWithEmailAndPassword(L[first],p);throw le}
+    return auth.signInWithEmailAndPassword(L[k],p).then(function(c){
+      return hasProf(c.user.uid).then(function(ok){if(ok)return c;if(first<0)first=k;k++;return nx()})
+    },function(e){if(badCred(e)){le=e;k++;return nx()}throw e})}
+  TRYING=true;
+  return nx().then(function(c){TRYING=false;AS="load";draw();loadProfile(c.user);return c},
+    function(e){TRYING=false;if(first>=0)auth.signOut();throw e})}
+function badCred(e){var c=e&&e.code;return c=="auth/wrong-password"||c=="auth/invalid-credential"||c=="auth/user-not-found"}
+/* كلمة السر المكتوبة بأرقام عربي: نجرّبها بالإنجليزي الأول، وبعدين زي ما اتكتبت */
+function loginAny(u,p){var q=ar2en(p);if(q===p)return tryLogin(u,p);return tryLogin(u,q).catch(function(e){if(badCred(e))return tryLogin(u,p);throw e})}
 function today(){return new Date().toISOString().slice(0,10)}
 function hm(){return new Date().toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"})}
 function fmt(s){var n=Math.abs(s);return(s<0?"-":"")+Math.floor(n/60)+":"+("0"+(n%60)).slice(-2)}
 function sid(){return"s"+Math.random().toString(36).slice(2,8)}
-var DREQ=[],USERR=0,USERE="",DBG={},ME=null,AS="load",LE="",SETUP=false,BOOT=false,LINES={},TRIPS={},ENGU=[],ENGST={},USERS=[],R="",SEL="",UF={role:"eng",line:"",stop:""},LOGS=null,LOGR="",MCS=false,UN=[],PWMSG="",MAP=null,NOTI="",RST="",TRD=false,END=false,EC=0,G={on:false,lat:null,lng:null,acc:0,spd:0,err:"",wid:null,last:0,lock:0,inCo:false};
+var DREQ=[],USERR=0,USERE="",DBG={},ME=null,AS="load",LE="",SETUP=false,BOOT=false,TRYING=false,LINES={},TRIPS={},ENGU=[],ENGST={},USERS=[],R="",SEL="",UF={role:"eng",line:"",stop:""},LOGS=null,LOGR="",MCS=false,UN=[],PWMSG="",MAP=null,NOTI="",RST="",TRD=false,END=false,EC=0,G={on:false,lat:null,lng:null,acc:0,spd:0,err:"",wid:null,last:0,lock:0,inCo:false};
 var SEED={faisal:["فيصل",["أول الطالبية","العشرين","أول فيصل","الدقي","شارع المساحة"]],maadi:["المعادي",[]],tagamoa:["التجمع",[]],shorouk1:["الشروق 1",[]],shorouk2:["الشروق 2",[]],madinaty:["مدينتي",[]],capital:["العاصمة",[]],oct:["حدائق أكتوبر",[]],ahram:["حدائق الأهرام",[]],haram:["الهرم",[]]};
 /* ---------- بيانات مساعدة ---------- */
 function T(l){return TRIPS[l]||{idx:0,phase:"idle",used:0,t0:0,allow:0,sos:null,day:"",lateNow:[],dir:"go",coIn:"",coOut:""}}
@@ -302,9 +315,9 @@ function gpsCard(l,s){
 function sosCard(){
   return '<div class="mut" style="margin-top:6px">بلاغ طوارئ للمدير:</div><div class="sos"><button class="btn r" onclick="act(\'sos\',\'عطل\')">🔧 عطل</button><button class="btn r" onclick="act(\'sos\',\'زحمة\')">🚦 زحمة</button><button class="btn r" onclick="act(\'sos\',\'حادث\')">🚨 حادث</button></div>'}
 /* ---------- الدخول ---------- */
-function doLogin(){var u=$("lu").value,p=$("lp").value;if(!u||!p)return;LE="";setWeak(weakPw(p));
+function doLogin(){var u=$("lu").value,p=$("lp").value;if(!u||!p||TRYING)return;LE="";setWeak(weakPw(p));
   if("Notification" in window&&Notification.permission=="default")Notification.requestPermission();
-  tryLogin(u,p).catch(function(e){LE=(e.code=="auth/invalid-credential"||e.code=="auth/wrong-password"||e.code=="auth/user-not-found")?"اسم المستخدم أو كلمة السر غلط":why(e);draw()})}
+  loginAny(u,p).catch(function(e){LE=(e.code=="auth/invalid-credential"||e.code=="auth/wrong-password"||e.code=="auth/user-not-found")?"اسم المستخدم أو كلمة السر غلط":why(e);draw()})}
 function why(e){var c=e&&(e.code||e.message)||"";
   if(c=="permission-denied"||/permissions/i.test(c))return"قواعد Firestore مش منشورة، أو المدير الأول اتعمل قبل كده ("+c+")";
   if(c=="auth/wrong-password"||c=="auth/invalid-credential")return"اسم المستخدم ده متسجل قبل كده بكلمة سر مختلفة. امسحه من Firebase Authentication أو استخدم نفس كلمة السر";
@@ -332,7 +345,7 @@ function loadProfile(user){db.doc("users/"+user.uid).get().then(function(d){
   if(w){DBG={u:user.uid,e:user.email,w:w};AS="noprof";draw();return}
   ME=Object.assign({uid:user.uid},d.data());MCS=!!ME.mustChange;if(!ME.mustChange&&weakOn())ME.mustChange=true;AS="in";R=(isM()||ME.role=="sup")?"dash":ME.role;start();draw()}).catch(function(e){DBG={u:user.uid,e:user.email,w:"خطأ في قراءة الملف: "+(e.code||e.message)+" (غالباً قواعد Firestore مش منشورة صح)"};AS="noprof";draw()})}
 function cpUid(){var u=DBG.u;if(navigator.clipboard)navigator.clipboard.writeText(u).then(function(){alert("اتنسخ")},function(){prompt("انسخ الـUID",u)});else prompt("انسخ الـUID",u)}
-auth.onAuthStateChanged(function(u){if(BOOT)return;if(!u){stop();ME=null;AS="out";draw();return}AS="load";draw();loadProfile(u)});
+auth.onAuthStateChanged(function(u){if(BOOT||TRYING)return;if(!u){stop();ME=null;AS="out";draw();return}AS="load";draw();loadProfile(u)});
 function logout(){setWeak(false);stop();gpsOff();auth.signOut()}
 function stop(){UN.forEach(function(f){f()});UN=[];LINES={};TRIPS={};ENGU=[];ENGST={};USERS=[];LOGS=null;RST="";TRD=false;END=false;EC=0;G.inCo=false}
 function start(){
@@ -402,7 +415,7 @@ function onErr(e){G.err=e.code==1?"الصلاحية مرفوضة. فعّل ال�
 function onPos(p){G.lat=p.coords.latitude;G.lng=p.coords.longitude;G.acc=p.coords.accuracy;G.spd=p.coords.speed;
   if(!ME||ME.role!="driver"){var e0=$("gp");if(e0&&ME)e0.textContent=mgtxt();return}
   var l=ME.line,t=T(l),s=stopsOf(l)[t.idx],n=Date.now();
-  if(n-G.last>5000){G.last=n;setTrip(l,{gps:{lat:G.lat,lng:G.lng,acc:G.acc,spd:G.spd||0}})}
+  if(n-G.last>15000){G.last=n;setTrip(l,{gps:{lat:G.lat,lng:G.lng,acc:G.acc,spd:G.spd||0}})}
   var co=coOf(l);
   if(co&&G.acc<150&&t.day==today()){var ins=dist(G,co)<coRad(l);
     if(ins&&!G.inCo){G.inCo=true;if((t.dir||"go")=="go")logCo(l,"in",0)}
@@ -420,6 +433,7 @@ function engLogWrite(l,s,arr){
       .set({day:today(),stop:String(s.n||""),sched:sc,arr:String(arr||""),lateMin:d})
       .catch(function(){})})}
 function saveStop(){var l=ME.line,t=T(l),cur=stopsOf(l)[t.idx],S=stopsBase(l).map(function(s){return Object.assign({},s)});if(G.lat==null||!cur)return;
+  if(cur.lat!=null&&cur.lng!=null&&!confirm("محطة «"+cur.n+"» ليها موقع محفوظ قبل كده.\n\nالموقع الجديد بعيد عنه "+Math.round(dist(G,cur))+" متر. لو كمّلت، القديم هيتمسح ومش هيرجع.\n\nتغيّر موقع المحطة؟"))return;
   if(G.acc>50&&!confirm("دقة الموقع ضعيفة (±"+Math.round(G.acc)+" م). الأفضل تقف في الهوا الطلق وتستنى شوية. تحفظ برضه؟"))return;
   S.forEach(function(x){if(x.id==cur.id){x.lat=G.lat;x.lng=G.lng;x.ap=true;x.apBy="driver";x.apAt=Date.now()}});
   db.doc("lines/"+l).update({stops:S}).then(function(){alert("اتحفظ موقع \""+cur.n+"\" واتعمد أوتوماتيك. التنبيه التلقائي شغال عليه من دلوقتي. المدير يشوفه في تاب الخطوط ويقدر يغيّره.")}).catch(function(e){alert("فشل الحفظ: "+(e.code||e.message))})}
@@ -529,7 +543,6 @@ function dashV(){
 /* ---------- سجلي (المهندس): مواعيد الباص والتأخير ---------- */
 var MY={rows:null,err:"",busy:0};
 function myFrom(){var d=new Date();d.setDate(d.getDate()-29);return d.toISOString().slice(0,10)}
-function ar2en(s){return String(s==null?"":s).replace(/[\u0660-\u0669]/g,function(c){return "٠١٢٣٤٥٦٧٨٩".indexOf(c)}).replace(/[\u06F0-\u06F9]/g,function(c){return "۰۱۲۳۴۵۶۷۸۹".indexOf(c)})}
 function tMin(v){var m=/^(\d{1,2}):(\d{2})$/.exec(String(v||"").trim());return m?(+m[1])*60+(+m[2]):null}
 function arrMin(a){
   var s=ar2en(a).trim();if(!s)return null;
@@ -629,17 +642,22 @@ function ensureStop(l,nm){var S=stopsBase(l)||[],f=S.filter(function(s){return S
   if(f)return Promise.resolve(f.id);
   var id=sid(),N=S.concat([{id:id,n:nm}]);
   return db.doc("lines/"+l).update({stops:N}).then(function(){return id})}
-function addUser(){var n=$("un").value.trim(),u=$("uu").value,p=$("up").value,ph=$("uph").value.trim(),ns=$("unstop")?$("unstop").value.trim():"",tt=$("utitle")?$("utitle").value.trim():"";
+function addUser(){var n=$("un").value.trim(),u=$("uu").value,p=$("up").value,ph=ar2en($("uph").value.trim()),ns=$("unstop")?$("unstop").value.trim():"",tt=$("utitle")?$("utitle").value.trim():"";
   if(!n||!u||p.length<8){alert("اكتب الاسم واسم المستخدم وكلمة سر 8 حروف على الأقل");return}
   if((UF.role=="driver"||UF.role=="eng")&&!UF.line){alert("اختار الخط");return}
   if(UF.role=="eng"&&!UF.stop&&!ns){alert("اختار المحطة من القايمة أو اكتب اسمها في الخانة اللي جنبها");return}
+  if(USERR){alert("مش قادر أقرأ قايمة المستخدمين دلوقتي، فمش هعرف أتأكد إن الرقم مش مستخدم. جرّب تاني كمان شوية.");return}
+  var du=(USERS||[]).filter(function(x){return sameU(x.username,u)})[0];
+  if(du){alert("اسم المستخدم ده موجود بالفعل عند: "+(du.name||""));return}
   var stopId=UF.stop;
   (UF.role=="eng"&&ns?ensureStop(UF.line,ns):Promise.resolve(stopId)).then(function(sid2){
     if(sid2)stopId=sid2;
-    var a2=sec();
-    return a2.auth().createUserWithEmailAndPassword(u2e(uname(u)),p).then(function(c){var id=c.user.uid;return a2.auth().signOut().then(function(){return db.doc("users/"+id).set({name:n,role:UF.role,line:UF.role=="eng"||UF.role=="driver"?UF.line:"",stop:UF.role=="eng"?stopId:"",phone:ph,active:true,ver:1,username:uname(u),title:tt})})})
+    var a2=sec(),mkU=uname(u).indexOf("@")>0
+      ?a2.auth().createUserWithEmailAndPassword(u2e(u),p).then(function(c){return a2.auth().signOut().then(function(){return{uid:c.user.uid,ver:1}})})
+      :claim(u,p,0,true);   /* لو الرقم كان لحد اتمسح، بياخد أول نسخة فاضية */
+    return mkU.then(function(r){return db.doc("users/"+r.uid).set({name:n,role:UF.role,line:UF.role=="eng"||UF.role=="driver"?UF.line:"",stop:UF.role=="eng"?stopId:"",phone:ph,active:true,ver:r.ver,username:uname(u),title:tt})})
   })
-  .then(function(){alert("تمت الإضافة");["un","utitle","uu","up","uph","unstop"].forEach(function(i){var e=$(i);if(e)e.value=""});draw()}).catch(function(e){alert(e.code=="auth/email-already-in-use"?"اسم المستخدم ده موجود":"فشلت الإضافة: "+(e.code||e.message))})}
+  .then(function(){alert("تمت الإضافة");["un","utitle","uu","up","uph","unstop"].forEach(function(i){var e=$(i);if(e)e.value=""});draw()}).catch(function(e){alert(e.code=="auth/email-already-in-use"?"اسم المستخدم ده موجود":e.code=="auth/max-versions"?MAXV:"فشلت الإضافة: "+(e.code||e.message))})}
 function delUser(id){if(confirm("حذف المستخدم ده؟ مش هيقدر يدخل تاني."))db.doc("users/"+id).delete()}
 var RN={admin:"مدير النظام",mgr:"مدير",sup:"سوبرفايزر",driver:"سائق",eng:"مهندس"};
 var USF={q:"",line:"",role:""};
@@ -718,7 +736,7 @@ function usersV(){
   if(UF.role=="eng"||UF.role=="driver")h+='<select onchange="ufSet(\'line\',this.value)"><option value="">اختار الخط</option>'+ids.map(function(i){return'<option value="'+i+'"'+(UF.line==i?" selected":"")+'>'+esc(LINES[i].name)+'</option>'}).join("")+'</select>';
   if(UF.role=="eng"&&UF.line)h+='<div class="two"><select onchange="ufSet(\'stop\',this.value)"><option value="">اختار المحطة</option>'+stopsBase(UF.line).map(function(s){return'<option value="'+s.id+'"'+(UF.stop==s.id?" selected":"")+'>'+esc(s.n)+'</option>'}).join("")+'</select><input id="unstop" placeholder="أو اكتب اسم محطة جديدة"></div>';
   h+='<button class="btn g" onclick="addUser()">➕ إضافة</button></div>';
-  h+=bwV();
+  h+=bwV()+bwWaitV();
   h+='<div class="card"><b>🔎 المستخدمين</b><div style="height:8px"></div>'
     +'<input id="usq" placeholder="دوّر بالاسم أو رقم الموبايل" value="'+esc(USF.q)+'" oninput="usQ(this.value)">'
     +'<select id="usl" onchange="usSet(\'line\',this.value)"><option value="">كل الخطوط</option>'+ids.map(function(i){return'<option value="'+i+'"'+(USF.line==i?" selected":"")+'>'+esc(LINES[i].name)+'</option>'}).join("")+'</select>'
@@ -934,11 +952,13 @@ function canMng(u){return u.uid!=ME.uid&&(ME.role=="admin"||(ME.role=="mgr"&&["e
 function changePw(){R="pw";draw()}
 function pwV(forced){var cu=auth.currentUser;
   if(forced)return'<div class="card"><b>🔑 لازم تغيّر كلمة السر الأول</b><div class="mut" style="margin:6px 0">كلمة السر اللي معاك مؤقتة ومعروفة للمدير، فلازم تحط كلمة سر بتاعتك إنت قبل ما تستخدم التطبيق. مفيش أي شاشة تانية هتفتح قبل كده.</div>'+(weakOnly()?'<div class="mut" style="margin:6px 0;font-weight:700">كلمة السر اللي بتدخل بيها دلوقتي هي 11111111، ومعروفة لأي حد يعرف اسم المستخدم بتاعك. اختار كلمة سر بتاعتك إنت.</div>':'')+'<div class="mut">اسم المستخدم بتاعك: <b dir="ltr">'+esc(ME.username||"—")+'</b></div><div style="height:8px"></div><div class="pw"><input id="pw1" type="password" placeholder="كلمة السر الجديدة (8 حروف على الأقل)" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div><div class="pw"><input id="pw2" type="password" placeholder="اكتبها تاني" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'+(PWMSG?'<div class="al">'+esc(PWMSG)+'</div>':"")+'<button class="btn g" onclick="doPw1()">حفظ كلمة السر الجديدة</button><div class="mut" style="margin-top:8px">'+(cu?'الحساب المفتوح: <span dir="ltr">'+esc(cu.email||"")+'</span>':"")+'</div></div>';return'<div class="card"><b>🔑 تغيير كلمة السر</b><div class="mut" style="margin:6px 0">ده بيغيّر كلمة سرك إنت بس، ومحدش تاني بيتأثر.</div><div class="mut">اسم المستخدم بتاعك: <b dir="ltr">'+esc(ME.username||"—")+'</b></div><div style="height:8px"></div><div class="pw"><input id="pw0" type="password" placeholder="كلمة السر الحالية" autocomplete="current-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div><div class="pw"><input id="pw1" type="password" placeholder="كلمة السر الجديدة (8 حروف على الأقل)" autocomplete="new-password"><button type="button" class="eye" onclick="eye(this)">👁</button></div><div class="pw"><input id="pw2" type="password" placeholder="اكتب الجديدة تاني"><button type="button" class="eye" onclick="eye(this)">👁</button></div>'+(PWMSG?'<div class="al">'+esc(PWMSG)+'</div>':"")+'<button class="btn g" onclick="doPw()">حفظ كلمة السر الجديدة</button><div class="mut" style="margin-top:8px">'+(cu?'الحساب المفتوح: <span dir="ltr">'+esc(cu.email||"")+'</span>':"")+'</div></div>'}
+/* علامة إن صاحب الحساب غيّر كلمته، عشان زرار «كلمة سر للكل» يعدّيه. لو القواعد رفضت، التغيير نفسه تم */
+function pwMark(){return db.doc("users/"+ME.uid).update({mustChange:false}).catch(function(){})}
 function doPw1(){var n=$("pw1").value,c=$("pw2").value,cu=auth.currentUser;PWMSG="";
   if(!cu){PWMSG="مفيش حساب مفتوح";draw();return}
   if(!n||n.length<8){PWMSG="كلمة السر الجديدة لازم 8 حروف على الأقل";draw();return}
   if(n!==c){PWMSG="الجديدة واللي جنبها مش زي بعض";draw();return}
-  cu.updatePassword(n).then(function(){return MCS?db.doc("users/"+ME.uid).update({mustChange:false}):null})
+  cu.updatePassword(n).then(function(){return MCS?db.doc("users/"+ME.uid).update({mustChange:false}):pwMark()})
     .then(function(){MCS=false;ME.mustChange=false;setWeak(false);PWMSG="";alert("اتغيرت كلمة السر. أهلاً بيك");draw()})
     .catch(function(e){var c2=(e&&e.code)||"";PWMSG=(c2=="auth/requires-recent-login")?"الحساب محتاج دخول تاني: اخرج وادخل تاني بنفس الكلمة المؤقتة":"فشل: "+(c2||(e&&e.message)||"");draw()})}
 function doPw(){var o=$("pw0").value,n=$("pw1").value,c=$("pw2").value,cu=auth.currentUser;PWMSG="";
@@ -949,7 +969,7 @@ function doPw(){var o=$("pw0").value,n=$("pw1").value,c=$("pw2").value,cu=auth.c
   if(n===o){PWMSG="الجديدة زي القديمة. اختار واحدة تانية";draw();return}
   cu.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(cu.email,o))
     .then(function(){return cu.updatePassword(n)})
-    .then(function(){setWeak(false);PWMSG="";alert("اتغيرت كلمة السر بتاعتك")})
+    .then(pwMark).then(function(){setWeak(false);PWMSG="";alert("اتغيرت كلمة السر بتاعتك")})
     .catch(function(e){var c2=(e&&e.code)||"";PWMSG=(c2=="auth/wrong-password"||c2=="auth/invalid-credential")?"كلمة السر الحالية غلط":"فشل: "+(c2||(e&&e.message)||"");draw()})}
 function resetPw(id){var u=USERS.filter(function(x){return x.uid==id})[0];if(!u)return;
   if(!u.username){alert("الحساب ده ملوش اسم مستخدم محفوظ. احذفه واعمله من جديد");return}
@@ -965,7 +985,7 @@ function pwrClose(){var d=$("pwrBox");if(d)d.parentNode.removeChild(d)}
 function pwrGo(){var e=$("rpw"),pw=e?e.value:"",u=PWRU;if(!u){pwrClose();return}
   if(!pw||pw.length<8){alert("كلمة السر قصيرة");return}
   pwrClose();
-  setPwFor(u,pw,true).then(function(){alert("تم. كلمة السر الجديدة شغالة، وأول ما يدخل هيتطلب منه يغيّرها لكلمة بتاعته.")}).catch(function(e2){var c=(e2&&(e2.code||e2.message))||"";alert(c=="auth/max-versions"?"وصل لآخر نسخة. احذفه وأضفه من جديد":"فشل: "+c)})}
+  setPwFor(u,pw,true).then(function(){alert("تم. كلمة السر الجديدة شغالة، وأول ما يدخل هيتطلب منه يغيّرها لكلمة بتاعته.")}).catch(function(e2){var c=(e2&&(e2.code||e2.message))||"";alert(c=="auth/max-versions"?MAXV:"فشل: "+c)})}
 var ROU=null,RS={role:"",line:"",stop:""};
 function roleAsk(id){roleClose();var u=(id&&typeof id=="object")?id:(USERS||[]).filter(function(x){return x.uid==id})[0];if(!u)return;ROU=u;RS={role:u.role||"eng",line:u.line||"",stop:u.stop||"",title:u.title||""};
   var d=document.createElement("div");d.id="roleBox";
@@ -1030,17 +1050,20 @@ function impDl(){var t="\ufeff"+[["الاسم","الخط","اسم المستخد
 /* ---------- كلمة سر لكل واحد لوحده ---------- */
 function secOut(){var a2=sec();return a2.auth().currentUser?a2.auth().signOut():Promise.resolve()}
 function vEm(b,v){return v<=1?b+"@bus.local":b+".v"+v+"@bus.local"}
+var MAXV="الرقم ده استهلك الـ6 نسخ بتوعه. افتح Firebase ← Authentication، دوّر بالرقم وامسح الحسابات القديمة بتاعته، وبعدين جرّب تاني. (الحذف من التطبيق لوحده مش كفاية)";
 function claim(user,pw,hint,noTry){
   var b=uname(user),a2=sec(),h=hint?Math.max(1,Math.min(6,hint)):0;
-  var tries=h?[h]:[1],start=h?Math.min(6,h)+1:1;
+  var tries=h?[h]:[1],start=h?h+1:1;
   function tryIn(k){
     if(k>=tries.length)return Promise.resolve(null);
     return a2.auth().signInWithEmailAndPassword(vEm(b,tries[k]),pw)
       .then(function(c){return{uid:c.user.uid,ver:tries[k],reused:true}})
       .catch(function(e){var c=e.code;if(c=="auth/wrong-password"||c=="auth/invalid-credential"||c=="auth/user-not-found")return tryIn(k+1);throw e});
   }
+  var left=6;
   function mk(v){
-    if(v>6)return Promise.reject({code:"auth/max-versions"});
+    if(left--<=0)return Promise.reject({code:"auth/max-versions"});
+    if(v>6)v=1;   /* نلف من الأول: ممكن نسخة قديمة تكون اتمسحت من Authentication */
     return a2.auth().createUserWithEmailAndPassword(vEm(b,v),pw)
       .then(function(c){return{uid:c.user.uid,ver:v,reused:false}})
       .catch(function(e){if(e.code=="auth/email-already-in-use")return mk(v+1);throw e});
@@ -1058,7 +1081,17 @@ function csvDl(name,head,rows){var t="\ufeff"+[head].concat(rows).map(function(a
 var BW={run:false,stop:false,rows:[],log:[],prog:"",ok:0,skip:0,fail:0,total:0};
 function bwlog(m){BW.log.push(m);var e=$("bwlog");if(e)e.textContent=BW.log.join("\n")}
 function bwprog(m){BW.prog=m;var e=$("bwprog");if(e)e.textContent=m}
-function bwCand(){var seen={},out=[];(USERS||[]).forEach(function(u){if(!u.uid||u.uid==ME.uid)return;if(!u.username)return;var k=uname(u.username);if(!k||k.indexOf("@")>=0)return;if(seen[k])return;seen[k]=1;out.push(Object.assign({},u,{username:k}))});return out}
+/* mustChange===false بتتكتب بس لما صاحب الحساب يحط كلمة سر بتاعته */
+function bwDone(){var m={};(USERS||[]).forEach(function(u){if(u.uid&&u.uid!=ME.uid&&u.username&&u.mustChange===false)m[uname(u.username)]=1});return m}
+function bwWait(){return(USERS||[]).filter(function(u){return u.uid&&u.uid!=ME.uid&&u.username&&uname(u.username).indexOf("@")<0&&u.mustChange===true&&u.active!==false}).sort(function(a,b){return String(a.name||"").localeCompare(String(b.name||""),"ar")})}
+function bwWaitV(){var W=bwWait();
+  return'<div class="card"><b>⏳ لسه ما غيّروش كلمة السر المؤقتة ('+W.length+')</b>'+(W.length?'<div class="mut" style="margin:6px 0">زرار 🎲 بيعمل كلمة سر عشوائية جديدة للشخص ده بس، والقديمة بتقف.</div><div style="max-height:320px;overflow:auto">'+W.map(function(u){return'<div class="uitem"><div class="row"><span><b>'+esc(u.name)+'</b><div class="mut">'+RN[u.role]+(LINES[u.line]?" · "+esc(LINES[u.line].name):"")+' · <span dir="ltr">'+esc(u.username)+'</span></div></span>'+(canMng(u)?'<button class="btn o sm" onclick="rndPw(\''+u.uid+'\')">🎲 عشوائية</button>':"")+'</div></div>'}).join("")+'</div>':'<div class="mut" style="margin-top:6px">مفيش حد مستني.</div>')+'</div>'}
+function rndPw(id){var u=(USERS||[]).filter(function(x){return x.uid==id})[0];if(!u||BW.run||RNDB)return;
+  if(!confirm("كلمة سر عشوائية جديدة لـ "+u.name+"؟\n\nالكلمة اللي معاه دلوقتي هتقف."))return;
+  var pw=gen();RNDB=true;
+  setPwFor(u,pw,true).then(function(){RNDB=false;alert("كلمة السر المؤقتة لـ "+u.name+":\n\n"+pw+"\n\nاكتبها أو صوّرها دلوقتي، مش هتظهر تاني. أول ما يدخل بيها هيتطلب منه يغيّرها.")}).catch(function(e){RNDB=false;var c=(e&&(e.code||e.message))||"";alert(c=="auth/max-versions"?MAXV:"فشل: "+c)})}
+var RNDB=false;
+function bwCand(){var seen={},out=[],dn=bwDone();(USERS||[]).forEach(function(u){if(!u.uid||u.uid==ME.uid)return;if(!u.username)return;var k=uname(u.username);if(!k||k.indexOf("@")>=0)return;if(dn[k]||seen[k])return;seen[k]=1;out.push(Object.assign({},u,{username:k}))});return out}
 function bwV(){var n=bwCand().length;
   return'<div class="card"><b>🔐 كلمة سر للكل</b><div class="mut" style="margin:6px 0">طريقتين، اختار واحدة. الاتنين بيحطوا كلمة سر مؤقتة، وأول ما أي واحد يدخل التطبيق هيقف عنده عند شاشة تغيير كلمة السر ومش هيفتح له أي شاشة تانية لحد ما يحط كلمة بتاعته.</div>'
   +'<div class="mut" style="margin:10px 0 4px"><b>١) كلمة سر واحدة</b> تكتبها انت وكل الناس تاخدها.</div>'
@@ -1068,7 +1101,7 @@ function bwV(){var n=bwCand().length;
   +'<div class="mut" style="margin:12px 0 4px"><b>٢) آخر ٦ أرقام من رقم كل واحد</b> — كل واحد كلمة سره من موبايله، وأسهل في التوزيع. (Firebase بيرفض كلمة سر أقل من ٦ حروف، فـ٤ أرقام لوحدها مش بتنفع.)</div>'
   +'<button class="btn o" onclick="bwGo4()">🔢 آخر ٦ أرقام من رقم كل واحد ('+n+')</button>'
   +'<button class="btn s" onclick="bwStop()">وقف</button>'
-  +'<div class="mut" style="margin-top:8px">هيتغير '+n+' حساب. الحساب اللي إنت فاتح بيه مش هيتغير — غيّر كلمتك من «تغيير كلمة السر».</div>'
+  +'<div class="mut" style="margin-top:8px">هيتغير '+n+' حساب، وهيتعدّى '+Object.keys(bwDone()).length+' غيّروا كلمتهم بنفسهم. الحساب اللي إنت فاتح بيه مش هيتغير — غيّر كلمتك من «تغيير كلمة السر».</div>'
   +'<div id="bwprog" class="mut" style="margin-top:8px;font-weight:700">'+esc(BW.prog)+'</div><div id="bwlog" class="mut" style="margin-top:4px;white-space:pre-wrap;max-height:220px;overflow:auto">'+esc(BW.log.join("\n"))+'</div>'+(BW.rows.length?'<button class="btn" onclick="bwDl()">⬇️ تنزيل ملف كلمات السر</button> <button class="btn" onclick="bwChk()">✅ اتأكد إن كلمات السر شغالة ('+BW.rows.length+')</button>':"")+'</div>'}
 function bwGo(){
   if(BW.run)return;
@@ -1090,8 +1123,10 @@ function bwRun(pwFn,label){
   var i=0;
   function step(){
     if(BW.stop){BW.run=false;bwprog("");bwlog("اتوقف عند "+i+" من "+L.length);draw();return}
-    if(i>=L.length){BW.run=false;bwprog("خلص "+L.length+" من "+L.length);bwlog("خلص: "+BW.ok+" اتغيرت، "+BW.fail+" فشل");draw();if(BW.rows.length)setTimeout(bwDl,600);return}
+    if(i>=L.length){BW.run=false;bwprog("خلص "+L.length+" من "+L.length);bwlog("خلص: "+BW.ok+" اتغيرت، "+BW.skip+" اتعدّى، "+BW.fail+" فشل");draw();if(BW.rows.length)setTimeout(bwDl,600);return}
     var u=L[i++];bwprog(i+" من "+L.length+" — "+u.name);
+    var nowU=(USERS||[]).filter(function(x){return x.uid==u.uid})[0];
+    if(nowU&&nowU.mustChange===false){BW.skip++;bwlog("• "+u.name+" — غيّر كلمته بنفسه، اتعدّى");return new Promise(function(r){setTimeout(r,20)}).then(step)}
     var pw=pwFn(u);
     if(!pw||pw.length<6){BW.fail++;bwlog("✗ "+u.name+" — رقمه مفيهوش ٦ أرقام");return new Promise(function(r){setTimeout(r,60)}).then(step)}
     return setPwFor(u,pw,true).then(function(r){
@@ -1101,7 +1136,7 @@ function bwRun(pwFn,label){
     }).catch(function(e){
       var c=(e&&(e.code||e.message))||"";
       if(c=="auth/too-many-requests"){BW.run=false;bwprog("");bwlog("Firebase وقف الطلبات مؤقتاً. استنى شوية واضغط الزرار تاني — اللي خلص هيتعمل له كلمة سر جديدة تانية، فخد آخر ملف بس.");draw();return}
-      if(c=="auth/max-versions"){BW.fail++;bwlog("✗ "+u.name+" — وصل لآخر نسخة، لازم تحذفه وتضيفه من جديد")}
+      if(c=="auth/max-versions"){BW.fail++;bwlog("✗ "+u.name+" — "+MAXV)}
       else{BW.fail++;bwlog("✗ "+u.name+" ("+c+")")}
     }).then(function(){if(!BW.run)return;return new Promise(function(res){setTimeout(res,200)}).then(step)})
   }
@@ -1190,7 +1225,7 @@ function lgV(){
    +'<div class="lg-field"><input id="lp" type="password" placeholder="••••••••" autocomplete="current-password"><span class="lg-ico">'+LGLOCK+'</span><button type="button" class="lg-eye" onclick="lgeye(this)" aria-label="إظهار كلمة السر">'+LGEYE+'</button></div>'
    +(LE?'<div class="al">'+LE+'</div>':'')
    +'<button class="lg-btn" onclick="doLogin()">دخول</button>'
-   +'<div class="lg-links"><a href="#" onclick="forgot();return false">نسيت كلمة السر؟</a><a class="q" href="#" onclick="SETUP=true;LE=\'\';draw();return false">أول مرة؟ إنشاء حساب System Admin</a></div>'
+   +'<div class="lg-links"><a href="#" onclick="forgot();return false">نسيت كلمة السر؟</a></div>'
    +'</div><div class="lg-trail">'+LGTRAIL+'</div></div></div>'}
 
 function draw(){
