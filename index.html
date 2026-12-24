@@ -336,7 +336,21 @@ function gpsCard(l,s){
   return '<div class="card" style="margin-top:10px"><b>📡 GPS</b><div class="mut" id="gp">'+gtxt()+'</div>'+
     (G.on?'<button class="btn s" onclick="gpsOff()">إيقاف GPS</button>':'<button class="btn" onclick="gpsOn()">📡 شغّل GPS</button>')+
     (G.on&&G.lat!=null&&s?'<button class="btn o" onclick="saveStop()">📍 احفظ موقعي كمحطة '+esc(s.n)+'</button>':'')+
-    '<div class="mut">التتبع بيشتغل والتطبيق مفتوح والشاشة منورة.</div></div>'}
+    '<div class="mut">التتبع بيشتغل والتطبيق مفتوح والشاشة منورة.</div></div>'+trkCard(l)}
+/* ---------- التتبع والشاشة مقفولة: Traccar Client (تجربة) — LINES = أسماء خطوط التجربة ---------- */
+var TRK={url:"https://bus-gps.mgfarouk99.workers.dev",lines:["خط بنها (2)"]},TRKB=false,TRKM="",TRKC="";
+function trkLink(c){var q="config?url="+encodeURIComponent(TRK.url)+"&id="+c+"&interval=30&accuracy=high";
+  return /Android/i.test(navigator.userAgent)?"intent://"+q+"#Intent;scheme=org.traccar.client;package=org.traccar.client;end":"org.traccar.client://"+q}
+function trkPair(){if(TRKB)return;TRKB=true;TRKM="";draw();
+  fetch(TRK.url+"/pair",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({r:auth.currentUser.refreshToken})})
+  .then(function(r){return r.json()}).then(function(j){TRKB=false;if(!j.code)throw{code:j.error};TRKC=j.code;draw()})
+  .catch(function(e){TRKB=false;TRKM="مش قادر أربط ("+((e&&(e.code||e.message))||"")+")";draw()})}
+function trkCard(l){
+  if(TRK.lines.indexOf((LINES[l]||{}).name)<0)return"";
+  var ios=/iPhone|iPad/.test(navigator.userAgent),h='<div class="card"><b>🔒 التتبع والشاشة مقفولة (تجربة)</b><div class="mut" style="margin-top:4px">مكان الباص بيتسجل والرحلة شغالة بس.</div>';
+  h+='<div style="margin-top:8px"><b>١.</b> نزّل تطبيق Traccar Client</div><a class="btn s" target="_blank" rel="noopener" href="'+(ios?"https://apps.apple.com/app/traccar-client/id843156974":"https://play.google.com/store/apps/details?id=org.traccar.client")+'">⬇️ تنزيل</a>';
+  h+='<div style="margin-top:10px"><b>٢.</b> اربطه بحسابك</div>'+(TRKC?'<a class="btn g" href="'+esc(trkLink(TRKC))+'">🔗 افتح Traccar واظبطه</a><div class="mut" style="margin-top:6px">لو ما اتظبطش لوحده، اكتب في إعداداته:<br>Server URL: <b dir="ltr" style="user-select:all">'+esc(TRK.url)+'</b><br>Device identifier: <b dir="ltr" style="user-select:all">'+esc(TRKC)+'</b><br>ما تبعتش الكود ده لحد.</div>':'<button class="btn" onclick="trkPair()">'+(TRKB?"جاري الربط...":"اعمل كود الربط")+'</button><div class="mut">مرة واحدة بس. لو عملت كود جديد، القديم بيقف.</div>');
+  return h+(TRKM?'<div class="al">'+esc(TRKM)+'</div>':"")+'<div style="margin-top:10px"><b>٣.</b> اسمح بالموقع «طول الوقت»، وشغّله أول الوردية واقفله آخرها.</div></div>'}
 function sosCard(){
   return '<div class="mut" style="margin-top:6px">بلاغ طوارئ للمدير:</div><div class="sos"><button class="btn r" onclick="act(\'sos\',\'عطل\')">🔧 عطل</button><button class="btn r" onclick="act(\'sos\',\'زحمة\')">🚦 زحمة</button><button class="btn r" onclick="act(\'sos\',\'حادث\')">🚨 حادث</button></div>'}
 /* ---------- الدخول ---------- */
@@ -372,7 +386,7 @@ function loadProfile(user){db.doc("users/"+user.uid).get().then(function(d){
 function cpUid(){var u=DBG.u;if(navigator.clipboard)navigator.clipboard.writeText(u).then(function(){alert("اتنسخ")},function(){prompt("انسخ الـUID",u)});else prompt("انسخ الـUID",u)}
 auth.onAuthStateChanged(function(u){if(BOOT||TRYING)return;if(!u){stop();ME=null;AS="out";draw();return}AS="load";draw();loadProfile(u)});
 function logout(){setWeak(false);stop();gpsOff();auth.signOut()}
-function stop(){UN.forEach(function(f){f()});UN=[];clearTimeout(THT);tripsOff();USON=false;USOK=false;LINES={};TRIPS={};ENGU=[];ENGST={};USERS=[];LOGS=null;RST="";TRD=false;END=false;EC=0;G.inCo=false}
+function stop(){TRKC="";TRKM="";UN.forEach(function(f){f()});UN=[];clearTimeout(THT);tripsOff();USON=false;USOK=false;LINES={};TRIPS={};ENGU=[];ENGST={};USERS=[];LOGS=null;RST="";TRD=false;END=false;EC=0;G.inCo=false}
 /* الشاشة المقفولة أو التاب المتساب مفتوح مش محتاج تحديث لحظي: بنوقفه بعد دقيقة ونرجّعه أول ما يتفتح */
 var TUN=null,THT=null;
 function tripsOff(){if(TUN){TUN();TUN=null}}
