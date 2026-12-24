@@ -1,14 +1,14 @@
 /* ERC Transportation — استقبال مكان الباص من Traccar Client والشاشة مقفولة (Cloudflare Worker)
    محتاج KV binding اسمه KV. مفيش كلمات سر هنا.
    السواق بيربط موبايله من التطبيق، فبيتعمل له كود عشوائي، والمكان بيتكتب بصلاحيته هو وبنفس قواعد Firestore.
-   المكان بيتسجل بس والرحلة شغالة النهاردة، ومن 4 الفجر لحد 7 بالليل بتوقيت القاهرة؛ غير كده بيترمي. */
+   المكان بيتسجل بس والرحلة شغالة النهاردة، ومن 5:30 الصبح لحد 7 بالليل بتوقيت القاهرة؛ غير كده بيترمي. */
 const ORIGIN = "https://mgfarouk99.github.io";
 const PROJECT = "bus-lines-bf737";
 const API_KEY = "AIzaSyC5BqSWH0HB2nt_qHjp_0TARR8OopJYKJE"; /* مفتاح الويب العام، نفس اللي في التطبيق */
 const FS = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
 const EVERY = 28000, FRESH = 120000, RECHECK = 180000;
-const FROM = 4, TO = 19;
-const cairoHour = ms => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", hourCycle: "h23" }).format(ms));
+const FROM = 5 * 60 + 30, TO = 19 * 60; /* بالدقايق */
+const cairoMin = ms => { const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(ms).split(":"); return h * 60 + Number(m); };
 const mem = new Map(); /* code -> { rt, uid, token, exp, line, open, checked, last } */
 
 class Err extends Error { constructor(status, code) { super(code); this.status = status; } }
@@ -73,8 +73,8 @@ function when(t) {
 async function point(req, url, env) {
   const p = await readPoint(req, url), now = Date.now();
   if (typeof p.id !== "string" || !/^[a-z0-9]{16}$/.test(p.id)) throw new Err(400, "bad-id");
-  const hour = cairoHour(now);
-  if (hour < FROM || hour >= TO) return "off-hours";
+  const mins = cairoMin(now);
+  if (mins < FROM || mins >= TO) return "off-hours";
   if (p.lat === null || p.lng === null) return "no-location";
   if (Math.abs(p.lat) > 90 || Math.abs(p.lng) > 180) throw new Err(400, "bad-location");
   if (!(Math.abs(now - p.at) < FRESH)) return "old";            /* نقط متخزنة من وقت ما النت كان قاطع */
