@@ -246,6 +246,8 @@ function goDo(all){goClose();var t=T(ME.line);if(t.phase!="waiting"||t.idx!=GOI)
 /* في السجل: اسم قدامه ✗ معناه ما ركبش. الأسماء القديمة من غير علامة كانت «ما داسش تأكيد» فمش بتتحسب على حد */
 function nbOf(l){return(l.late||[]).filter(function(n){return String(n).charAt(0)=="✗"}).map(function(n){return String(n).slice(1).trim()})}
 function pres(id){return engAt(id).filter(function(u){return!absent(u)}).length}
+/* الرحلة بدأت فعلاً: وصل أول محطة أو قرّب منها. بين المحطات المرحلة بتبقى idle */
+function running(t){return t.day==today()&&t.phase!="done"&&(t.phase!="idle"||!!t.arrAt)}
 function rem(t){return Math.max(0,BUDGET-t.used)}
 function allowFor(l,t){if(t&&t.dir=="back")return 0;var S=stopsOf(l),P=0,i;for(i=t.idx;i<S.length;i++)P+=pres(S[i].id);return P?Math.max(MINW,Math.floor(rem(t)*pres(S[t.idx].id)/P)):0}
 function usedNow(t){return t.used+(t.phase=="waiting"?Math.max(0,Math.round((Date.now()-t.t0)/1000)):0)}
@@ -276,7 +278,7 @@ function sortStopsByCo(l){
   var wl=S.filter(function(s){return s.lat!=null&&s.lng!=null}),nl=S.filter(function(s){return !(s.lat!=null&&s.lng!=null)});
   if(wl.length<2){alert("محتاج محطتين على الأقل ليهم موقع عشان الترتيب يبقى مفيد. اللي ليهم موقع: "+wl.length);return}
   wl.sort(function(a,b){return dist(co,b)-dist(co,a)});
-  var out=wl.concat(nl),first=out[0],last=out[wl.length-1],t=T(l),live=(t.day==today()&&t.phase!="idle"&&t.phase!="done");
+  var out=wl.concat(nl),first=out[0],last=out[wl.length-1],t=T(l),live=running(t);
   var msg="ترتيب محطات «"+((LINES[l]||{}).name||"")+"»: الأبعد عن الشركة الأول والأقرب الآخر.\n\n"
     +"هيبدأ بـ: "+first.n+" ("+kmTxt(dist(co,first))+") ويخلص بـ: "+last.n+" ("+kmTxt(dist(co,last))+")."
     +(nl.length?"\n\n"+nl.length+" محطة من غير موقع هتتحط في الآخر.":"")
@@ -370,13 +372,20 @@ function loadProfile(user){db.doc("users/"+user.uid).get().then(function(d){
 function cpUid(){var u=DBG.u;if(navigator.clipboard)navigator.clipboard.writeText(u).then(function(){alert("اتنسخ")},function(){prompt("انسخ الـUID",u)});else prompt("انسخ الـUID",u)}
 auth.onAuthStateChanged(function(u){if(BOOT||TRYING)return;if(!u){stop();ME=null;AS="out";draw();return}AS="load";draw();loadProfile(u)});
 function logout(){setWeak(false);stop();gpsOff();auth.signOut()}
-function stop(){UN.forEach(function(f){f()});UN=[];LINES={};TRIPS={};ENGU=[];ENGST={};USERS=[];LOGS=null;RST="";TRD=false;END=false;EC=0;G.inCo=false}
+function stop(){UN.forEach(function(f){f()});UN=[];clearTimeout(THT);tripsOff();USON=false;USOK=false;LINES={};TRIPS={};ENGU=[];ENGST={};USERS=[];LOGS=null;RST="";TRD=false;END=false;EC=0;G.inCo=false}
+/* الشاشة المقفولة أو التاب المتساب مفتوح مش محتاج تحديث لحظي: بنوقفه بعد دقيقة ونرجّعه أول ما يتفتح */
+var TUN=null,THT=null;
+function tripsOff(){if(TUN){TUN();TUN=null}}
+function tripsOn(){if(TUN||!ME)return;
+  if(isM()||ME.role=="sup")TUN=db.collection("trips").onSnapshot(function(s){TRIPS={};s.forEach(function(d){TRIPS[d.id]=d.data()});TRD=true;draw()});
+  else TUN=db.doc("trips/"+ME.line).onSnapshot(function(d){TRIPS[ME.line]=d.data();TRD=true;draw()})}
+document.addEventListener("visibilitychange",function(){clearTimeout(THT);if(AS!="in"||!ME||ME.role=="driver")return;
+  if(document.hidden)THT=setTimeout(tripsOff,60000);else tripsOn()});
 function start(){
   var boss=isM()||ME.role=="sup";
   if(boss||!ME.line)UN.push(db.collection("lines").onSnapshot(function(s){LINES={};s.forEach(function(d){LINES[d.id]=d.data()});if(canRep()&&!ACKD)ackDayLoad();draw()}));
   else UN.push(db.doc("lines/"+ME.line).onSnapshot(function(d){LINES={};if(d.exists)LINES[d.id]=d.data();draw()}));
-  if(boss)UN.push(db.collection("trips").onSnapshot(function(s){TRIPS={};s.forEach(function(d){TRIPS[d.id]=d.data()});TRD=true;draw()}));
-  else UN.push(db.doc("trips/"+ME.line).onSnapshot(function(d){TRIPS[ME.line]=d.data();TRD=true;draw()}));
+  tripsOn();
   if(ME.role=="driver"){
     UN.push(db.collection("users").where("line","==",ME.line).where("role","==","eng").onSnapshot(function(s){ENGU=s.docs.map(function(d){return Object.assign({uid:d.id},d.data())});EC=EC|1;END=EC==3;draw()}));
     UN.push(db.collection("lines/"+ME.line+"/eng").onSnapshot(function(s){ENGST={};s.forEach(function(d){ENGST[d.id]=d.data()});EC=EC|2;END=EC==3;draw()}))}
@@ -385,7 +394,11 @@ function start(){
   if(isM())UN.push(db.collection("deleteRequests").where("status","==","pending").onSnapshot(function(s){
     DREQ=s.docs.map(function(d){return Object.assign({id:d.id},d.data())});draw()},function(){}));
   if(canRep())ackDayLoad();
-  if(canRep())UN.push(db.collection("users").onSnapshot(function(s){USERR=0;USERS=s.docs.map(function(d){return Object.assign({uid:d.id},d.data())});draw()},function(e){USERR=1;USERE=(e&&(e.code||e.message))||"";draw()}))}
+}
+/* قايمة المستخدمين (أكتر من 200 قراية) بتتحمّل بس لما شاشة محتاجاها تتفتح */
+var USON=false,USOK=false;
+function needUsers(){if(USON||!canRep())return;USON=true;
+  UN.push(db.collection("users").onSnapshot(function(s){USERR=0;USOK=true;USERS=s.docs.map(function(d){return Object.assign({uid:d.id},d.data())});draw()},function(e){USERR=1;USERE=(e&&(e.code||e.message))||"";draw()}))}
 /* ---------- السائق ---------- */
 function act(a,x){var l=ME.line,t=T(l),S=stopsOf(l),s=S[t.idx],ni;if(!s&&a!="sos"&&a!="reset"&&a!="co")return;
   if(a=="near"){setTrip(l,{phase:"near"});engAt(s.id).forEach(function(u){delete lb()[u.uid];db.doc("lines/"+l+"/eng/"+u.uid).set({conf:false,board:false},{merge:true})});lbSave()}
@@ -432,13 +445,14 @@ function etaOf(t,s){
   m=Math.max(1,Math.min(120,m));
   return{m:m,est:!real}}
 function gtxt(){if(G.err)return G.err;if(!G.on)return"GPS مقفول";if(G.lat==null)return"بدوّر على الإشارة...";var l=ME.line,t=T(l),s=stopsOf(l)[t.idx],x="الدقة ±"+Math.round(G.acc)+" م · السرعة "+Math.round((G.spd||0)*3.6)+" كم/س";if(s&&s.lat!=null){x+=" · باقي "+Math.round(dist(G,s))+" م على المحطة";if(!s.ap)x+=" · الموقع لسه محتاج اعتماد المدير"}else x+=" · احفظ موقع المحطة للتنبيه التلقائي";return x}
-function gpsOn(){if(!navigator.geolocation){G.err="المتصفح مش بيدعم GPS";draw();return}G.on=true;G.err="";G.wid=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:2000,timeout:20000});draw()}
+function gpsOn(){G.last=0;G.sent=null;if(!navigator.geolocation){G.err="المتصفح مش بيدعم GPS";draw();return}G.on=true;G.err="";G.wid=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:2000,timeout:20000});draw()}
 function gpsOff(){if(G.wid!=null&&navigator.geolocation)navigator.geolocation.clearWatch(G.wid);G.on=false;G.lat=null;G.wid=null;if(ME)draw()}
 function onErr(e){G.err=e.code==1?"الصلاحية مرفوضة. فعّل الموقع للمتصفح":"مفيش إشارة GPS دلوقتي";gpsOff()}
 function onPos(p){G.lat=p.coords.latitude;G.lng=p.coords.longitude;G.acc=p.coords.accuracy;G.spd=p.coords.speed;
   if(!ME||ME.role!="driver"){var e0=$("gp");if(e0&&ME)e0.textContent=mgtxt();return}
   var l=ME.line,t=T(l),s=stopsOf(l)[t.idx],n=Date.now();
-  if(n-G.last>15000){G.last=n;setTrip(l,{gps:{lat:G.lat,lng:G.lng,acc:G.acc,spd:G.spd||0}})}
+  /* توفير حد Firebase: كل 30 ثانية لو الباص اتحرك، وكل دقيقة لو واقف */
+  if(n-G.last>=30000&&(n-G.last>=60000||!G.sent||dist(G,G.sent)>25)){G.last=n;G.sent={lat:G.lat,lng:G.lng};setTrip(l,{gps:{lat:G.lat,lng:G.lng,acc:G.acc,spd:G.spd||0}})}
   var co=coOf(l);
   if(co&&G.acc<150&&t.day==today()){var ins=dist(G,co)<coRad(l);
     if(ins&&!G.inCo){G.inCo=true;if((t.dir||"go")=="go")logCo(l,"in",0)}
@@ -503,7 +517,7 @@ function engV(){
   else if(t.phase=="done")l1="الرحلة خلصت";
   else if(t.phase=="near")l1="الباص قرب من محطة "+((cur.n)||"");
   else if(t.phase=="waiting")l1="الباص واقف في محطة "+((cur.n)||"");
-  else if(t.idx>0||t.used>0)l1="الباص في الطريق لمحطة "+((cur.n)||"");
+  else if(running(t))l1="الباص في الطريق لمحطة "+((cur.n)||"");
   else l1="الباص لسه ما بدأش التحرك";
   var l2;
   if(mi<t.idx||t.phase=="done")l2="الباص عدّى محطتك";
@@ -538,25 +552,24 @@ function dateTxt(){try{return new Date().toLocaleDateString("ar-EG",{weekday:"lo
 function kpi(n,lab,sub,cls){return'<div class="kpi '+(cls||"")+'"><div class="kl">'+lab+'</div><div class="kn">'+n+'</div><div class="ks">'+sub+'</div></div>'}
 function lineStat(l){
   var t=T(l),S=stopsOf(l),late=t.phase=="waiting"&&Math.round((Date.now()-t.t0)/1000)>t.allow,u=usedNow(t);
-  var st=t.phase=="done"?["انتهى","var(--mut)"]:t.phase=="waiting"?(late?["متأخر","var(--bad)"]:["واقف","var(--warn)"]):t.phase=="near"?["قرّب","var(--pri)"]:(t.day==today()&&(t.idx>0||t.used>0))?["ماشي","var(--ok)"]:["لسه ما بدأش","var(--mut)"];
+  var st=t.phase=="done"?["انتهى","var(--mut)"]:t.phase=="waiting"?(late?["متأخر","var(--bad)"]:["واقف","var(--warn)"]):t.phase=="near"?["قرّب","var(--pri)"]:running(t)?["ماشي","var(--ok)"]:["لسه ما بدأش","var(--mut)"];
   return {t:t,S:S,u:u,late:late,st:st,a:alerts(l)}}
 function dashV(){
   var ids=lids();
   if(!ids.length)return'<div class="card">مفيش خطوط لسه.'+(isM()?' روح تاب "خطوط" واضغط إنشاء الخطوط الأساسية.':"")+'</div>';
   var act=0,alertN=0,coN=0,lateN=0,noloc=0,stops=0;
   ids.forEach(function(l){var o=lineStat(l);stops+=o.S.length;noloc+=o.S.filter(function(s){return s.lat==null}).length;
-    if(o.t.day==today()&&o.t.phase!="idle"&&o.t.phase!="done")act++;
+    if(running(o.t))act++;
     if(o.t.day==today()&&(o.t.coIn||o.t.coOut))coN++;
     if(o.a.length)alertN++;
     if(o.late)lateN++});
-  var users=(USERS||[]).length;
   var h='<div class="dhead"><div class="dh">'+esc(dateTxt())+'</div><div class="dt">أهلاً '+esc((ME&&ME.name)||"")+'</div><div class="dc" id="dshc">'+clockTxt()+'</div></div>';
   h+='<div class="kpis">'
     +kpi(ids.length,"الخطوط","منها "+act+" شغال دلوقتي",act?"ok":"mut")
     +kpi(alertN,"محتاجة متابعة",alertN?"افتح تاب المتابعة":"كل حاجة تمام",alertN?"bad":"ok")
     +kpi(coN,"وصلوا الشركة النهاردة","من "+ids.length+" خط",coN?"ok":"mut")
     +kpi(lateN,"متأخرة عن الوقت","خط زاد عن المسموح",lateN?"warn":"ok")
-    +(isM()?kpi(users,"المستخدمين","مهندسين وسواقين وإدارة","mut"):kpi(stops,"المحطات","في كل الخطوط","mut"))
+    +kpi(stops,"المحطات","في كل الخطوط","mut")
     +kpi(noloc,"محطات من غير موقع",noloc?"مش هتتنبه تلقائي":"كل المحطات ليها موقع",noloc?"warn":"ok")
     +'</div>';
   h+='<div class="qbtns"><button class="btn" onclick="R=\'rep\';draw()">📑 التقرير</button><button class="btn s" onclick="R=\'map\';draw()">🗺️ الخريطة</button>'+(isM()?'<button class="btn s" onclick="R=\'users\';draw()">👥 المستخدمين</button>':'')+'</div>';
@@ -642,7 +655,7 @@ function monV(){
   var L=ids.map(function(i){return{i:i,a:alerts(i)}}).sort(function(x,y){return y.a.length-x.a.length}),n=L.filter(function(x){return x.a.length}).length;
   var h=n?'<div class="alert red">⚠️ '+n+' خط محتاج متابعة</div>':'<div class="card mut">✅ كل الخطوط تمام</div>';
   return h+L.map(function(x){var l=x.i,t=T(l),S=stopsOf(l),late=t.phase=="waiting"&&Math.round((Date.now()-t.t0)/1000)>t.allow,u=usedNow(t),
-    st=t.phase=="done"?["انتهى","var(--mut)"]:t.phase=="waiting"?(late?["متأخر","var(--bad)"]:["واقف","var(--warn)"]):t.phase=="near"?["قرّب","var(--pri)"]:t.day==today()?["ماشي","var(--ok)"]:["لسه ما بدأش","var(--mut)"];
+    st=t.phase=="done"?["انتهى","var(--mut)"]:t.phase=="waiting"?(late?["متأخر","var(--bad)"]:["واقف","var(--warn)"]):t.phase=="near"?["قرّب","var(--pri)"]:running(t)?["ماشي","var(--ok)"]:["لسه ما بدأش","var(--mut)"];
     var co=(t.coIn||t.coOut)?'<div class="mut">🏢 '+(t.coIn?"وصل الشركة الساعة "+esc(t.coIn):"")+(t.coIn&&t.coOut?" · ":"")+(t.coOut?"خرج من الشركة الساعة "+esc(t.coOut):"")+'</div>':"";
     return'<div class="card'+(x.a.length?" red":"")+'"><div class="row"><b>'+esc(LINES[l].name)+'</b><span class="pill" style="background:'+st[1]+'">'+st[0]+'</span></div><div class="mut">'+(t.phase=="done"?"وصل للنهاية":S[t.idx]?"المحطة: "+esc(S[t.idx].n):"")+(t.dir=="back"?" · عودة":" · ذهاب")+'</div>'+co+'<div class="bar"><i style="width:'+(S.length?Math.min(t.idx,S.length)/S.length*100:0)+'%"></i></div><div class="row mut"><span>المستهلك: '+fmt(u)+' / '+fmt(BUDGET)+'</span><span>'+(u>BUDGET?"تجاوز "+fmt(u-BUDGET):"باقي "+fmt(BUDGET-u))+'</span></div>'+x.a.map(function(a){return'<div class="al">'+a+'</div>'}).join("")+(t.sos?(ackOf(l,t.sos.ts)?'<div style="margin-top:6px;color:var(--ok);font-weight:700">✅ تم التعامل: '+esc(ackOf(l,t.sos.ts).by)+' · '+esc(ackOf(l,t.sos.ts).at)+'</div>':'<button class="btn g" onclick="ackTap(\''+l+'\','+(t.sos.ts||0)+',\''+esc(t.sos.k)+'\')">✅ تم التعامل</button>'):"")+(t.sos&&isM()?'<button class="btn s" onclick="clrSos(\''+l+'\')">إخفاء البلاغ</button>':"")+'<button class="btn s" style="margin-top:8px" onclick="showArr(\''+l+'\')">🕒 مواعيد الوصول</button></div>'}).join("")}
 function lineSel(fn){var ids=lids();if(!SEL||!LINES[SEL])SEL=ids[0]||"";return'<select onchange="'+fn+'(this.value)">'+ids.map(function(i){return'<option value="'+i+'"'+(i==SEL?" selected":"")+'>'+esc(LINES[i].name)+'</option>'}).join("")+'</select>'}
@@ -673,7 +686,7 @@ function addUser(){var n=$("un").value.trim(),u=$("uu").value,p=$("up").value,ph
   if(!n||!u||p.length<8){alert("اكتب الاسم واسم المستخدم وكلمة سر 8 حروف على الأقل");return}
   if((UF.role=="driver"||UF.role=="eng")&&!UF.line){alert("اختار الخط");return}
   if(UF.role=="eng"&&!UF.stop&&!ns){alert("اختار المحطة من القايمة أو اكتب اسمها في الخانة اللي جنبها");return}
-  if(USERR){alert("مش قادر أقرأ قايمة المستخدمين دلوقتي، فمش هعرف أتأكد إن الرقم مش مستخدم. جرّب تاني كمان شوية.");return}
+  if(USERR||!USOK){alert("مش قادر أقرأ قايمة المستخدمين دلوقتي، فمش هعرف أتأكد إن الرقم مش مستخدم. جرّب تاني كمان شوية.");return}
   var du=(USERS||[]).filter(function(x){return sameU(x.username,u)})[0];
   if(du){alert("اسم المستخدم ده موجود بالفعل عند: "+(du.name||""));return}
   var stopId=UF.stop;
@@ -1193,7 +1206,7 @@ function bwChk(){
   step();
 }
 function impGo(){
-  if(IMP.busy)return;var raw=$("imt").value.trim();if(!raw){alert("الصق البيانات الأول");return}
+  if(IMP.busy)return;if(!USOK){alert("قايمة المستخدمين لسه بتتحمّل. استنى ثانية وجرّب تاني.");return}var raw=$("imt").value.trim();if(!raw){alert("الصق البيانات الأول");return}
   var rows=raw.split(/\r?\n/).map(function(l){return l.split(/[,\t]/).map(function(x){return x.trim().replace(/^\ufeff/,"")})}).filter(function(r){return r.length>=4&&r[0]});
   if(rows.length&&/^(line|الخط)$/i.test(rows[0][0]))rows.shift();
   var plan={},order=[];function LN(x){return/^خط/.test(x)?x:"خط "+x}
@@ -1263,6 +1276,7 @@ function draw(){
     else {document.body.classList.add("lg-on");$("v").innerHTML=lgV();return}}
   if(AS=="noprof"){$("tabs").innerHTML="";showMap(false);$("v").innerHTML='<div class="card"><b>حسابك مش متفعّل</b><div class="mut" style="margin:8px 0">السبب: '+esc(DBG.w||"")+'</div><div class="mut">الإيميل: <span dir="ltr">'+esc(DBG.e||"")+'</span></div><div class="mut">الـUID بتاع الحساب ده (لازم يبقى هو نفس اسم المستند في users):</div><div dir="ltr" style="word-break:break-all;font-weight:700;margin:6px 0">'+esc(DBG.u||"")+'</div><button class="btn" onclick="cpUid()">نسخ الـUID</button><button class="btn s" onclick="logout()">خروج</button></div>';return}
   var a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&$("v").contains(a)){var lb=$("usbox");if(lb)lb.innerHTML=usersRows();return}
+  if(R=="users"||R=="rep"||R=="imp")needUsers();
   $("who").textContent="· "+ME.name;tabs();
   if(ME.mustChange){$("tabs").innerHTML='<button onclick="logout()">🚪 خروج</button>';$("v").innerHTML=pwV(true);showMap(false);return}
   var v=R=="pw"?pwV():R=="dash"?dashV():R=="my"&&ME.role=="eng"?myV():ME.role=="driver"?driverV():ME.role=="eng"?engV():R=="map"?mapV():R=="users"&&canRep()?usersV():R=="lines"&&isM()?linesV():R=="rep"&&canRep()?repV():R=="imp"&&isM()?impV():monV();

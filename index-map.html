@@ -92,8 +92,9 @@ function coOf(l){var x=LINES[l];return(x&&x.company&&x.company.lat!=null&&x.comp
 function coRad(l){var c=coOf(l);return(c&&c.r)?c.r:100}
 function dist(a,c){var r=Math.PI/180,R2=6371000,dl=(c.lat-a.lat)*r,dn=(c.lng-a.lng)*r,x=Math.sin(dl/2)*Math.sin(dl/2)+Math.cos(a.lat*r)*Math.cos(c.lat*r)*Math.sin(dn/2)*Math.sin(dn/2);return 2*R2*Math.asin(Math.sqrt(x))}
 function live(t){return !!(t&&t.gps&&t.ts&&Date.now()-t.ts<180000)}
-function phaseTxt(t){return t.phase=="done"?"انتهى":t.phase=="waiting"?"واقف في محطة":t.phase=="near"?"قرّب من محطة":(t.day==today()&&t.phase!="idle")?"ماشي":"لسه ما بدأش"}
-function phColor(t){return t.phase=="done"?"#6b7280":t.phase=="waiting"?"#d97706":t.phase=="near"?"#2563eb":(t.day==today()&&t.phase!="idle")?"#16a34a":"#6b7280"}
+function running(t){return t.day==today()&&t.phase!="done"&&(t.phase!="idle"||!!t.arrAt)}
+function phaseTxt(t){return t.phase=="done"?"انتهى":t.phase=="waiting"?"واقف في محطة":t.phase=="near"?"قرّب من محطة":running(t)?"ماشي":"لسه ما بدأش"}
+function phColor(t){return t.phase=="done"?"#6b7280":t.phase=="waiting"?"#d97706":t.phase=="near"?"#2563eb":running(t)?"#16a34a":"#6b7280"}
 function ageTxt(ts){if(!ts)return"—";var s=Math.max(0,Math.round((Date.now()-ts)/1000));if(s<60)return"من "+s+" ثانية";if(s<3600)return"من "+Math.round(s/60)+" دقيقة";return"من "+Math.round(s/3600)+" ساعة"}
 function loginV(){
   return'<div class="card"><b>دخول الخريطة</b><div class="mut" style="margin:6px 0">نفس اسم المستخدم وكلمة السر بتوع التطبيق.</div>'+
@@ -104,14 +105,19 @@ function loginV(){
   '<div class="mut" style="margin-top:10px">محتاج باقي التطبيق؟ <a href="index.html">افتح التطبيق الأساسي</a></div></div>'}
 function doLogin(){var u=$("lu").value.trim(),p=$("lp").value;if(!u||!p){LE="اكتب اسم المستخدم وكلمة السر";draw();return}
   if(TRYING)return;LE="";loginAny(u,p).catch(function(e){var c=e&&e.code||"";LE=(c=="auth/invalid-credential"||c=="auth/wrong-password"||c=="auth/user-not-found")?"اسم المستخدم أو كلمة السر غلط":("فشل الدخول ("+c+")");draw()})}
-function stopAll(){UN.forEach(function(f){try{f()}catch(e){}});UN=[];LINES={};TRIPS={};LASTFIT=""}
+function stopAll(){clearTimeout(THT);tripsOff();UN.forEach(function(f){try{f()}catch(e){}});UN=[];LINES={};TRIPS={};LASTFIT=""}
 function start(){
   stopAll();
   var boss=isBoss();
   if(boss||!ME.line)UN.push(db.collection("lines").onSnapshot(function(s){LINES={};s.forEach(function(d){LINES[d.id]=d.data()});draw()},errFn));
   else UN.push(db.doc("lines/"+ME.line).onSnapshot(function(d){LINES={};if(d.exists)LINES[d.id]=d.data();draw()},errFn));
-  if(boss)UN.push(db.collection("trips").onSnapshot(function(s){TRIPS={};s.forEach(function(d){TRIPS[d.id]=d.data()});draw()},errFn));
-  else UN.push(db.doc("trips/"+ME.line).onSnapshot(function(d){if(d.exists)TRIPS[ME.line]=d.data();draw()},errFn))}
+  tripsOn()}
+var TUN=null,THT=null;
+function tripsOff(){if(TUN){TUN();TUN=null}}
+function tripsOn(){if(TUN||!ME)return;
+  if(isBoss())TUN=db.collection("trips").onSnapshot(function(s){TRIPS={};s.forEach(function(d){TRIPS[d.id]=d.data()});draw()},errFn);
+  else if(ME.line)TUN=db.doc("trips/"+ME.line).onSnapshot(function(d){if(d.exists)TRIPS[ME.line]=d.data();draw()},errFn)}
+document.addEventListener("visibilitychange",function(){clearTimeout(THT);if(AS!="in"||!ME)return;if(document.hidden)THT=setTimeout(tripsOff,60000);else tripsOn()});
 function errFn(e){LE="مش قادر أقرأ البيانات: "+(e&&(e.code||e.message)||"");draw()}
 function loadProfile(u){db.doc("users/"+u.uid).get().then(function(d){
   if(!d.exists||d.data().active===false){AS="noprof";LE=d.exists?"الحساب معطّل":"مفيش ملف مستخدم لسه";draw();return}
