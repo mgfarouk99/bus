@@ -740,7 +740,7 @@ function lineAsk(id){var u=(USERS||[]).filter(function(x){return x.uid==id})[0];
   document.body.appendChild(d)}
 function lineClose(){var d=$("lineBox");if(d)d.parentNode.removeChild(d)}
 function lineGo(){var e=$("lnsel"),v=e?e.value:"",u=LNU;lineClose();if(!u||!v||v==u.line)return;
-  var o={line:v};if(u.role=="eng"&&u.stop)o.stop="";
+  var o={line:v};if(isM()&&u.role=="eng"&&u.stop)o.stop="";   /* القواعد بتسمح للسوبرفايزر يغيّر الخط بس */
   db.doc("users/"+u.uid).update(o).then(function(){applyLocal(u.uid,o);alert("اتنقل على "+(LINES[v]||{}).name+". ظاهر في القايمة على طول.")}).catch(function(e2){alert("فشل: "+((e2&&(e2.code||e2.message))||""))})}
 function delReq(id){var u=(USERS||[]).filter(function(x){return x.uid==id})[0];if(!u)return;
   if(!confirm("إرسال طلب حذف لـ "+u.name+" للمدير؟\n\nالحساب مش هيتحذف إلا لما المدير يوافق."))return;
@@ -759,7 +759,7 @@ function dreqGo(id,ok){var x=(DREQ||[]).filter(function(y){return y.id==id})[0];
   if(!confirm(m))return;
   var b=db.batch();
   if(ok&&x.uid)b.delete(db.doc("users/"+x.uid));
-  b.update(db.doc("deleteRequests/"+id),{status:ok?"approved":"rejected"});
+  b.update(db.doc("deleteRequests/"+id),{status:ok?"approved":"rejected",decidedBy:(ME&&ME.name)||"",decidedAt:Date.now()});
   b.commit().then(function(){alert(ok?"اتحذف":"اترفض")}).catch(function(e){alert("فشل: "+((e&&(e.code||e.message))||""))})}
 function usersVsup(){
   var ids=lids(),h=USERR?'<div class="card red"><b>مش قادر أقرأ المستخدمين</b><div class="mut">السبب: '+esc(USERE)+'</div><div class="mut">ده معناه إن قواعد Firestore مش سامحة للسوبرفايزر يقرأ users. المدير يشوفها عادي.</div></div>':"";
