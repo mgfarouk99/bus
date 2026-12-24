@@ -90,3 +90,18 @@ self.addEventListener('fetch', function (e) {
     })
   );
 });
+
+/* إشعار «الباص قرب»: بيوصل من غير محتوى، والنص ثابت هنا */
+self.addEventListener('push', function (e) {
+  e.waitUntil(self.registration.showNotification('🔔 الباص قرب من محطتك', {
+    body: 'انزل دلوقتي، وافتح التطبيق وأكد إنك واقف.',
+    icon: './icon-192.png', lang: 'ar', dir: 'rtl', tag: 'bus-near', renotify: true, vibrate: [300, 100, 300]
+  }));
+});
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (cs) {
+    for (var i = 0; i < cs.length; i++) if (cs[i].url.indexOf(self.registration.scope) === 0) return cs[i].focus();
+    return self.clients.openWindow('./index.html');
+  }));
+});

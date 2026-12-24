@@ -346,7 +346,7 @@ function loadProfile(user){db.doc("users/"+user.uid).get().then(function(d){
   ME=Object.assign({uid:user.uid},d.data());MCS=!!ME.mustChange;if(!ME.mustChange&&weakOn())ME.mustChange=true;AS="in";R=(isM()||ME.role=="sup")?"dash":ME.role;start();draw()}).catch(function(e){DBG={u:user.uid,e:user.email,w:"خطأ في قراءة الملف: "+(e.code||e.message)+" (غالباً قواعد Firestore مش منشورة صح)"};AS="noprof";draw()})}
 function cpUid(){var u=DBG.u;if(navigator.clipboard)navigator.clipboard.writeText(u).then(function(){alert("اتنسخ")},function(){prompt("انسخ الـUID",u)});else prompt("انسخ الـUID",u)}
 auth.onAuthStateChanged(function(u){if(BOOT||TRYING)return;if(!u){stop();ME=null;AS="out";draw();return}AS="load";draw();loadProfile(u)});
-function logout(){setWeak(false);stop();gpsOff();auth.signOut()}
+function logout(){setWeak(false);if(pushIs())pushOff();stop();gpsOff();auth.signOut()}
 function stop(){UN.forEach(function(f){f()});UN=[];LINES={};TRIPS={};ENGU=[];ENGST={};USERS=[];LOGS=null;RST="";TRD=false;END=false;EC=0;G.inCo=false}
 function start(){
   var boss=isM()||ME.role=="sup";
@@ -365,7 +365,7 @@ function start(){
   if(canRep())UN.push(db.collection("users").onSnapshot(function(s){USERR=0;USERS=s.docs.map(function(d){return Object.assign({uid:d.id},d.data())});draw()},function(e){USERR=1;USERE=(e&&(e.code||e.message))||"";draw()}))}
 /* ---------- السائق ---------- */
 function act(a,x){var l=ME.line,t=T(l),S=stopsOf(l),s=S[t.idx],ni;if(!s&&a!="sos"&&a!="reset"&&a!="co")return;
-  if(a=="near"){setTrip(l,{phase:"near"});engAt(s.id).forEach(function(u){db.doc("lines/"+l+"/eng/"+u.uid).set({conf:false,board:false},{merge:true})})}
+  if(a=="near"){setTrip(l,{phase:"near"}).then(function(){if(t.dir!="back")pushNear(l)});engAt(s.id).forEach(function(u){db.doc("lines/"+l+"/eng/"+u.uid).set({conf:false,board:false},{merge:true})})}
   if(a=="arrive"){var late=engAt(s.id).filter(function(u){return!absent(u)&&!confd(u)}).map(function(u){return u.name}),at=hm();
     setTrip(l,{phase:"waiting",t0:Date.now(),allow:allowFor(l,t),lateNow:late,arrAt:at});
     if(t.dir!="back")engLogWrite(l,s,at)}
@@ -460,6 +460,34 @@ function driverV(){
   h+='<button class="btn s" style="margin-top:10px" onclick="switchDir()">🔁 بدء رحلة '+(t.dir=="back"?"الذهاب":"العودة")+'</button>'+sosCard();
   return h}
 function tick(){var el=$("tm");if(!el||!ME||ME.role!="driver")return;var t=T(ME.line);if(t.phase!="waiting")return;if(t.dir=="back"){el.textContent="٠";el.style.color="var(--ok)";return}var l=t.allow-Math.round((Date.now()-t.t0)/1000);el.textContent=fmt(l);el.style.color=l<0?"var(--bad)":"var(--ok)"}
+/* ---------- إشعار «الباص قرب» والتطبيق مقفول (تجربة على خط واحد) ----------
+   url = لينك الـWorker ، line = كود الخط أو اسمه. طول ما هم فاضيين الميزة مقفولة ومفيش حاجة بتظهر. */
+var PUSH={url:"",line:""},PBUSY=false,PMSG="",PREF=false;
+function pushLine(l){return !!(PUSH.url&&PUSH.line&&l&&LINES[l]&&(l==PUSH.line||LINES[l].name==PUSH.line))}
+function pushCan(){return "serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window}
+function pushIs(){try{return !!ME&&localStorage.getItem("pushUid")===ME.uid}catch(e){return false}}
+function pushMark(v){try{if(v)localStorage.setItem("pushUid",v);else localStorage.removeItem("pushUid")}catch(e){}}
+function pushPost(path,o){return auth.currentUser.getIdToken().then(function(t){o.t=t;return fetch(PUSH.url+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(o)})})
+  .then(function(r){return r.json().then(function(j){if(!r.ok)throw{code:j.error||r.status};return j})})}
+function keyBytes(k){var s=atob(k.replace(/-/g,"+").replace(/_/g,"/")),a=new Uint8Array(s.length),i;for(i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a}
+function pushSub(){return navigator.serviceWorker.ready.then(function(reg){return reg.pushManager.getSubscription().then(function(s){
+    if(s)return s;
+    return fetch(PUSH.url+"/key").then(function(r){return r.json()}).then(function(j){return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(j.key)})})})})
+  .then(function(s){return pushPost("/sub",{endpoint:s.endpoint})})}
+function pushOn(){if(PBUSY)return;PBUSY=true;PMSG="";
+  Notification.requestPermission().then(function(p){if(p!="granted")throw{code:"denied"};return pushSub()})
+  .then(function(){pushMark(ME.uid);PREF=true;PBUSY=false;draw()})
+  .catch(function(e){PBUSY=false;var c=(e&&(e.code||e.message))||"";PMSG=c=="denied"?"الإشعارات مرفوضة. اسمح بيها من إعدادات الموقع في الموبايل وجرّب تاني.":"مش قادر أشغّل الإشعارات ("+c+")";draw()})}
+function pushOff(){pushMark("");PREF=false;if(!pushCan())return Promise.resolve();
+  return navigator.serviceWorker.getRegistration().then(function(reg){return reg?reg.pushManager.getSubscription():null}).then(function(s){return s?s.unsubscribe():null}).catch(function(){})}
+function pushNear(l){if(pushLine(l))pushPost("/near",{}).catch(function(){})}
+function pushV(){
+  if(!pushLine(ME.line))return"";
+  var h='<div class="card" style="margin-top:8px"><b>🔔 إشعار والتطبيق مقفول</b>';
+  if(!pushCan())return h+'<div class="mut" style="margin-top:4px">'+(/iPhone|iPad/.test(navigator.userAgent)?"على الآيفون: افتح الموقع من Safari، دوس مشاركة ← «إضافة إلى الشاشة الرئيسية»، وافتح التطبيق من الأيقونة وارجع هنا. محتاج iOS 16.4 أو أحدث.":"المتصفح ده مش بيدعم الإشعارات. جرّب Chrome.")+'</div></div>';
+  if(pushIs()&&Notification.permission=="granted"){if(!PREF){PREF=true;pushSub().catch(function(){})}
+    return h+'<div class="mut" style="margin-top:4px">✅ شغال على الموبايل ده. هيجيلك إشعار أول ما الباص يقرب من محطتك.</div><button class="btn s" onclick="pushOff().then(draw)">إيقاف</button></div>'}
+  return h+'<div class="mut" style="margin-top:4px">يجيلك إشعار لما الباص يقرب، حتى لو التطبيق مقفول.</div>'+(PMSG?'<div class="al">'+esc(PMSG)+'</div>':"")+'<button class="btn g" onclick="pushOn()">'+(PBUSY?"جاري التشغيل...":"شغّل الإشعارات")+'</button></div>'}
 /* ---------- المهندس ---------- */
 function notify(m){try{if(navigator.vibrate)navigator.vibrate([300,100,300]);if("Notification" in window&&Notification.permission=="granted")new Notification(m)}catch(e){}}
 function engPut(o){var e=ENGd(ME),p={conf:!!e.conf,abs:!!e.abs,board:!!e.board,day:today()};Object.keys(o).forEach(function(k){p[k]=o[k]});return db.doc("lines/"+ME.line+"/eng/"+ME.uid).set(p)}
@@ -503,7 +531,7 @@ function engV(){
   else if(mi==t.idx&&t.phase=="waiting")h+='<div class="card">🚌 الباص وصل، اركب دلوقتي.</div>'+(e.board?'<div class="card">✅ أكدت الركوب</div>':'<button class="btn g" onclick="engBoard()">🚌 تأكيد الركوب</button>');
   else{}
   if(!(mi==t.idx&&t.phase!="idle")&&mi>=t.idx&&t.phase!="done")h+='<button class="btn s" onclick="engAbs('+(!e.abs)+')">'+(e.abs?"↩️ هاجي النهاردة":"🚫 مش جاي النهاردة")+'</button>';
-  h+='<button class="btn s" style="margin-top:8px" onclick="MY.rows=null;MY.err=\'\';R=\'my\';draw()">🕒 سجلي — مواعيد الباص والتأخير</button>';
+  h+='<button class="btn s" style="margin-top:8px" onclick="MY.rows=null;MY.err=\'\';R=\'my\';draw()">🕒 سجلي — مواعيد الباص والتأخير</button>'+pushV();
   return h}
 /* ---------- لوحة التحكم ---------- */
 function clockTxt(){try{return new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",hour12:false})}catch(e){var d=new Date();return("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2)}}
